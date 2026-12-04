@@ -187,6 +187,32 @@ func (s *EventService) RemoveVote(ctx context.Context, eventID, userID, eventTra
 	return rows > 0, nil
 }
 
+// MarkPlayed takes a track off the live queue once the host has played it, so
+// the next most-voted track moves to the top for everyone. Only the host
+// drives playback. A track that is already marked played reports false
+// instead of an error: two "next" taps racing for the same track must not
+// skip a second one.
+func (s *EventService) MarkPlayed(ctx context.Context, eventID, userID, eventTrackID uuid.UUID) (bool, error) {
+	ev, err := s.getEvent(ctx, eventID)
+	if err != nil {
+		return false, err
+	}
+	if ev.OwnerID != userID {
+		return false, ErrForbidden
+	}
+	if err := s.ensureTrackInEvent(ctx, eventID, eventTrackID); err != nil {
+		return false, err
+	}
+	rows, err := s.q.MarkTrackPlayed(ctx, repository.MarkTrackPlayedParams{ID: eventTrackID, EventID: eventID})
+	if err != nil {
+		return false, err
+	}
+	if rows > 0 {
+		s.broadcastQueue(ctx, eventID)
+	}
+	return rows > 0, nil
+}
+
 func (s *EventService) GetQueue(ctx context.Context, viewerID, eventID uuid.UUID) ([]repository.GetEventQueueRow, error) {
 	return s.q.GetEventQueue(ctx, repository.GetEventQueueParams{
 		EventID:  eventID,

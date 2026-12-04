@@ -737,6 +737,47 @@ paths:
       summary: Suggest a track for an event
       tags:
       - events
+  /events/{id}/tracks/{trackId}/played:
+    post:
+      description: 'Takes the track off the live queue, so the next most-voted track
+        moves to the top. Idempotent: played is false when the track was already marked.'
+      parameters:
+      - description: Event UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: EventTrack UUID
+        in: path
+        name: trackId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Mark a track as played (host only)
+      tags:
+      - events
   /events/{id}/tracks/{trackId}/vote:
     delete:
       parameters:

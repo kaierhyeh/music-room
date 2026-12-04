@@ -212,3 +212,75 @@ func TestVote_ConcurrentVotesAreAllCountedExactlyOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestVote_MostVotedTrackPlaysFirstThenLeavesTheQueue(t *testing.T) {
+	host := newUser(t, "playhost")
+	guest := newUser(t, "playguest")
+
+	ev := host.createEvent(map[string]any{"name": "playback " + runID})
+	room, st := guest.dial("/ws/events/" + ev)
+	if st != http.StatusSwitchingProtocols {
+		t.Fatalf("a guest must join the live room of a public event, got %d", st)
+	}
+
+	first, second := tracks[0], tracks[1]
+	host.must(http.StatusNoContent, "POST", "/events/"+ev+"/tracks", map[string]any{"deezer_id": first})
+	host.must(http.StatusNoContent, "POST", "/events/"+ev+"/tracks", map[string]any{"deezer_id": second})
+	top := host.queueRow(ev, second)["id"].(string)
+	guest.must(http.StatusOK, "POST", "/events/"+ev+"/tracks/"+top+"/vote", map[string]any{})
+	if got := deezerIDs(host.queue(ev)); got[0] != second {
+		t.Fatalf("the most voted track must be at the top before playing, queue is %v", got)
+	}
+
+	if st := guest.do("POST", "/events/"+ev+"/tracks/"+top+"/played", nil).status; st != http.StatusForbidden {
+		t.Fatalf("only the host drives playback, a guest got %d", st)
+	}
+
+	if v := host.must(http.StatusOK, "POST", "/events/"+ev+"/tracks/"+top+"/played", nil).obj(t); v["played"] != true {
+		t.Fatalf("marking the top track played must take it: %v", v)
+	}
+	for {
+		pushed, _ := room.next("queue:updated")["queue"].([]any)
+		if len(pushed) == 1 {
+			if got := int64(pushed[0].(map[string]any)["track_deezer_id"].(float64)); got != first {
+				t.Fatalf("after the top track played, the pushed queue must hold the next one, got %d", got)
+			}
+			break
+		}
+	}
+	if got := deezerIDs(host.queue(ev)); len(got) != 1 || got[0] != first {
+		t.Fatalf("a played track must leave the queue, queue is %v", got)
+	}
+	if v := host.must(http.StatusOK, "POST", "/events/"+ev+"/tracks/"+top+"/played", nil).obj(t); v["played"] != false {
+		t.Fatalf("marking a track played twice must be a no-op: %v", v)
+	}
+
+	// Two "next" taps racing for the same track take it off exactly once.
+	last := host.queueRow(ev, first)["id"].(string)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	taken := 0
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := host.do("POST", "/events/"+ev+"/tracks/"+last+"/played", nil)
+			if r.status != http.StatusOK {
+				t.Errorf("concurrent played: %s", r)
+				return
+			}
+			if r.obj(t)["played"] == true {
+				mu.Lock()
+				taken++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if taken != 1 {
+		t.Fatalf("exactly one concurrent request must take the track, got %d", taken)
+	}
+	if got := host.queue(ev); len(got) != 0 {
+		t.Fatalf("the queue must be empty once every track played, got %v", got)
+	}
+}

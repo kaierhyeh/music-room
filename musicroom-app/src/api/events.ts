@@ -54,6 +54,8 @@ export const eventsApi = {
     api<void>('post', `/events/${id}/tracks`, { deezer_id }),
   vote: (id: string, trackId: string, coords?: { latitude: number; longitude: number }) =>
     api<{ message: string }>('post', `/events/${id}/tracks/${trackId}/vote`, coords ?? {}),
+  markPlayed: (id: string, trackId: string) =>
+    api<{ played: boolean }>('post', `/events/${id}/tracks/${trackId}/played`, {}),
   invite: (id: string, user_id: string) =>
     api<void>('post', `/events/${id}/invitations`, { user_id }),
   invitations: (id: string) =>
