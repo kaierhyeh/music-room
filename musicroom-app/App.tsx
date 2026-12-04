@@ -7,6 +7,7 @@ import { View, ActivityIndicator } from 'react-native';
 import { AuthProvider } from './src/context/AuthContext';
 import RootNavigator from './src/navigation/RootNavigator';
 import linking from './src/navigation/linking';
+import { navigationRef } from './src/navigation/navigationRef';
 import { colors } from './src/theme';
 
 const terminalTheme: Theme = {
@@ -38,7 +39,7 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <AuthProvider>
-          <NavigationContainer theme={terminalTheme} linking={linking}>
+          <NavigationContainer ref={navigationRef} theme={terminalTheme} linking={linking}>
             <RootNavigator />
           </NavigationContainer>
         </AuthProvider>

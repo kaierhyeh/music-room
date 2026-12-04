@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -90,6 +91,56 @@ func (s *EventService) CreateEvent(ctx context.Context, in CreateEventInput) (re
 
 func (s *EventService) ListVisible(ctx context.Context, viewerID uuid.UUID, limit, offset int32) ([]repository.ListVisibleEventsRow, error) {
 	return s.q.ListVisibleEvents(ctx, repository.ListVisibleEventsParams{ViewerID: viewerID, Limit: limit, Offset: offset})
+}
+
+// NearbyEvent is one public event close to the caller, with how far away it is
+// and whether the caller already stands inside its voting zone.
+type NearbyEvent struct {
+	repository.ListLocatedPublicEventsRow
+	DistanceMeters int  `json:"distance_meters"`
+	InVoteZone     bool `json:"in_vote_zone"`
+}
+
+const (
+	DefaultNearbyRadiusMeters = 2000
+	MaxNearbyRadiusMeters     = 50000
+)
+
+// Nearby lists the public, not-yet-ended events whose place lies within
+// radiusMeters of (lat, lng), closest first. It backs the proximity
+// notification of bonus VI.2: the client polls it with its GPS position (or a
+// simulated one) and notifies the user about events it had not seen yet.
+func (s *EventService) Nearby(ctx context.Context, lat, lng float64, radiusMeters int) ([]NearbyEvent, error) {
+	if math.IsNaN(lat) || math.IsNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 {
+		return nil, fmt.Errorf("%w: lat must be in [-90,90] and lng in [-180,180]", ErrInvalidEvent)
+	}
+	if radiusMeters <= 0 {
+		radiusMeters = DefaultNearbyRadiusMeters
+	}
+	if radiusMeters > MaxNearbyRadiusMeters {
+		radiusMeters = MaxNearbyRadiusMeters
+	}
+	rows, err := s.q.ListLocatedPublicEvents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []NearbyEvent{}
+	for _, r := range rows {
+		if r.VoteLatitude == nil || r.VoteLongitude == nil {
+			continue
+		}
+		d := haversineMeters(lat, lng, *r.VoteLatitude, *r.VoteLongitude)
+		if d > float64(radiusMeters) {
+			continue
+		}
+		out = append(out, NearbyEvent{
+			ListLocatedPublicEventsRow: r,
+			DistanceMeters:             int(math.Round(d)),
+			InVoteZone:                 r.VoteRadiusMeters != nil && d <= float64(*r.VoteRadiusMeters),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].DistanceMeters < out[j].DistanceMeters })
+	return out, nil
 }
 
 func (s *EventService) GetEvent(ctx context.Context, viewerID, eventID uuid.UUID) (repository.Event, string, []repository.GetEventQueueRow, error) {

@@ -83,6 +83,10 @@ type Querier interface {
 	ListEventInvitations(ctx context.Context, eventID uuid.UUID) ([]ListEventInvitationsRow, error)
 	ListFriends(ctx context.Context, userIDA uuid.UUID) ([]ListFriendsRow, error)
 	ListIncomingRequests(ctx context.Context, addresseeID uuid.UUID) ([]ListIncomingRequestsRow, error)
+	// Candidates for the proximity notification (bonus VI.2): public events that
+	// carry a place and are not over yet. The distance filter runs in Go, where
+	// the haversine helper already lives; the cap keeps the scan bounded.
+	ListLocatedPublicEvents(ctx context.Context) ([]ListLocatedPublicEventsRow, error)
 	ListPlaylistCollaborators(ctx context.Context, playlistID uuid.UUID) ([]ListPlaylistCollaboratorsRow, error)
 	// "My playlists": every playlist the caller created, private ones included —
 	// the owner is always allowed to see their own, whatever the visibility.

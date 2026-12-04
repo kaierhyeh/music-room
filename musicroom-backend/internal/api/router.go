@@ -162,6 +162,7 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (*echo.Echo, func()) {
 
 	protected.POST("/events", eventH.Create)
 	protected.GET("/events", eventH.List)
+	protected.GET("/events/nearby", eventH.Nearby)
 	protected.GET("/events/:id", eventH.Get)
 	protected.POST("/events/:id/tracks", eventH.SuggestTrack)
 	protected.POST("/events/:id/tracks/:trackId/vote", eventH.Vote)

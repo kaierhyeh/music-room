@@ -43,3 +43,20 @@ FROM event_invitations ei
 JOIN users u ON u.id = ei.user_id
 WHERE ei.event_id = $1
 ORDER BY u.display_name;
+
+-- name: ListLocatedPublicEvents :many
+-- Candidates for the proximity notification (bonus VI.2): public events that
+-- carry a place and are not over yet. The distance filter runs in Go, where
+-- the haversine helper already lives; the cap keeps the scan bounded.
+SELECT e.id, e.owner_id, u.display_name AS owner_display_name,
+       e.name, e.description, e.license,
+       e.vote_start_at, e.vote_end_at, e.vote_latitude, e.vote_longitude,
+       e.vote_radius_meters
+FROM events e
+JOIN users u ON u.id = e.owner_id
+WHERE e.visibility = 'public'
+  AND e.vote_latitude IS NOT NULL
+  AND e.vote_longitude IS NOT NULL
+  AND (e.vote_end_at IS NULL OR e.vote_end_at > now())
+ORDER BY e.created_at DESC
+LIMIT 500;

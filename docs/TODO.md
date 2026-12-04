@@ -35,7 +35,8 @@
 | **Ch. V.8** Agility, Quality & CI | Unit, integration, and E2E suites; migrations and seed datasets | ✅ Done | 100% | 67 Go test functions across Unit + Integration + E2E |
 | **Ch. VI.1** Bonus: Multi-platform | React Native + Expo Responsive Web, unified CORS & WebSocket `CheckOrigin` | ✅ Done | 100% | [`e2e/bonus_test.go`](../musicroom-backend/e2e/bonus_test.go#L36-L56) |
 | **Ch. VI.3** Bonus: Free vs. Paid | Free/Premium tiers, subscription history, `402` collaboration gate, zero-cron expiry | ✅ Done | 100% | [`e2e/bonus_test.go`](../musicroom-backend/e2e/bonus_test.go#L10-L34) |
-| **Ch. VI.2 / VI.4** IoT / Offline Mode | iBeacon & offline sync (optional bonuses) | ➖ Not Implemented | 0% | Optional |
+| **Ch. VI.2** IoT (simulated) | Proximity notification via GPS geolocation of public events (`GET /events/nearby`, in-app banner + web notification, simulated position for demos) | ✅ Done (simulation) | 100% | [`ProximityContext.tsx`](../musicroom-app/src/proximity/ProximityContext.tsx) |
+| **Ch. VI.4** Offline Mode | Offline sync (optional bonus) | ➖ Not Implemented | 0% | Optional |
 | **Ch. VII** Submission & Hygiene | Clean repo, local `.env` setup, full live test run | ⚠️ Pending Final Run | 85% | See Section 5 Backlog |
 
 ---
@@ -99,7 +100,7 @@
 
 - [x] **VI.1 Multi-platform Support (Responsive Web)**: Expo Web (`npm run web` on `:8081`), `.web.ts` platform-specific storage/baseURL modules, [`useResponsive.ts`](../musicroom-app/src/theme/useResponsive.ts) (`900px` breakpoint), shared CORS & WebSocket origin whitelist.
 - [x] **VI.3 Free vs. Paid Subscription**: Default `free` tier, instant switch to/from `premium` (30-day term, zero-cron read-time expiration), full `subscription_history`, `402 Payment Required` gate on collaborative playlist editing.
-- [ ] **VI.2 Reflection on the IoT (iBeacon)**: Not implemented (optional).
+- [x] **VI.2 Reflection on the IoT (iBeacon, simulated)**: iBeacon proximity simulated with geolocation. The app polls `GET /events/nearby?lat&lng&radius` (public, not-yet-ended events with a place, closest first, `in_vote_zone` flag) every 15 s and raises a notification (in-app banner + vibration on mobile, system notification on web) when an event comes within 1 km. A simulated position (address or `lat, lng`) in the EVENTS tab's NEARBY ALERTS panel makes it demoable from a desk.
 - [ ] **VI.4 Offline Mode**: Not implemented (optional).
 
 ---
@@ -178,7 +179,8 @@
 | **Ch. V.8** Agility, Quality & CI | 單元測試、整合測試、E2E 測試、Migration 與 Seed 機制 | ✅ 完成 | 100% | 67 個 Go 測試函式（Unit + Integration + E2E） |
 | **Ch. VI.1** Bonus: Multi-platform | React Native + Expo Web 響應式支援、CORS/WS 白名單 | ✅ 完成 | 100% | [`e2e/bonus_test.go`](../musicroom-backend/e2e/bonus_test.go#L36-L56) |
 | **Ch. VI.3** Bonus: Free vs Paid | Free/Premium 切換、訂閱歷史、`402` 協同編輯權限門控、自動過期 | ✅ 完成 | 100% | [`e2e/bonus_test.go`](../musicroom-backend/e2e/bonus_test.go#L10-L34) |
-| **Ch. VI.2 / VI.4** IoT / Offline Mode | iBeacon 與離線同步（非強制 Bonus） | ➖ 未實作 | 0% | 選配 |
+| **Ch. VI.2** IoT（模擬） | 以公開活動地理位置模擬 iBeacon 鄰近通知（`GET /events/nearby`） | ✅ 完成（模擬） | 100% | [`ProximityContext.tsx`](../musicroom-app/src/proximity/ProximityContext.tsx) |
+| **Ch. VI.4** Offline Mode | 離線同步（非強制 Bonus） | ➖ 未實作 | 0% | 選配 |
 | **Ch. VII** Submission & Hygiene | Git 倉儲整潔、無殘留檔案、全套本地實跑驗證 | ⚠️ 待收尾 | 85% | 見下方第 5 節待辦清單 |
 
 ---

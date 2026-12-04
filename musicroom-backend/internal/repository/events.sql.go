@@ -252,3 +252,67 @@ func (q *Queries) ListVisibleEvents(ctx context.Context, arg ListVisibleEventsPa
 	}
 	return items, nil
 }
+
+const listLocatedPublicEvents = `-- name: ListLocatedPublicEvents :many
+SELECT e.id, e.owner_id, u.display_name AS owner_display_name,
+       e.name, e.description, e.license,
+       e.vote_start_at, e.vote_end_at, e.vote_latitude, e.vote_longitude,
+       e.vote_radius_meters
+FROM events e
+JOIN users u ON u.id = e.owner_id
+WHERE e.visibility = 'public'
+  AND e.vote_latitude IS NOT NULL
+  AND e.vote_longitude IS NOT NULL
+  AND (e.vote_end_at IS NULL OR e.vote_end_at > now())
+ORDER BY e.created_at DESC
+LIMIT 500
+`
+
+type ListLocatedPublicEventsRow struct {
+	ID               uuid.UUID          `json:"id"`
+	OwnerID          uuid.UUID          `json:"owner_id"`
+	OwnerDisplayName string             `json:"owner_display_name"`
+	Name             string             `json:"name"`
+	Description      *string            `json:"description"`
+	License          EventLicense       `json:"license"`
+	VoteStartAt      pgtype.Timestamptz `json:"vote_start_at"`
+	VoteEndAt        pgtype.Timestamptz `json:"vote_end_at"`
+	VoteLatitude     *float64           `json:"vote_latitude"`
+	VoteLongitude    *float64           `json:"vote_longitude"`
+	VoteRadiusMeters *int32             `json:"vote_radius_meters"`
+}
+
+// Candidates for the proximity notification (bonus VI.2): public events that
+// carry a place and are not over yet. The distance filter runs in Go, where
+// the haversine helper already lives; the cap keeps the scan bounded.
+func (q *Queries) ListLocatedPublicEvents(ctx context.Context) ([]ListLocatedPublicEventsRow, error) {
+	rows, err := q.db.Query(ctx, listLocatedPublicEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLocatedPublicEventsRow{}
+	for rows.Next() {
+		var i ListLocatedPublicEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.OwnerDisplayName,
+			&i.Name,
+			&i.Description,
+			&i.License,
+			&i.VoteStartAt,
+			&i.VoteEndAt,
+			&i.VoteLatitude,
+			&i.VoteLongitude,
+			&i.VoteRadiusMeters,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
