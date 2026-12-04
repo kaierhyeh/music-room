@@ -12,8 +12,11 @@ ON CONFLICT (event_track_id, user_id) DO NOTHING;
 -- name: RemoveVote :execrows
 DELETE FROM votes WHERE event_track_id = $1 AND user_id = $2;
 
--- name: MarkTrackPlayed :exec
-UPDATE event_tracks SET played_at = now() WHERE id = $1;
+-- name: MarkTrackPlayed :execrows
+-- Conditional on played_at IS NULL: when two "next" requests race for the
+-- same track, exactly one of them takes it off the queue.
+UPDATE event_tracks SET played_at = now()
+WHERE id = $1 AND event_id = $2 AND played_at IS NULL;
 
 -- name: GetEventQueue :many
 SELECT

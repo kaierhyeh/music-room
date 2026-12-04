@@ -167,6 +167,7 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (*echo.Echo, func()) {
 	protected.POST("/events/:id/tracks", eventH.SuggestTrack)
 	protected.POST("/events/:id/tracks/:trackId/vote", eventH.Vote)
 	protected.DELETE("/events/:id/tracks/:trackId/vote", eventH.Unvote)
+	protected.POST("/events/:id/tracks/:trackId/played", eventH.MarkPlayed)
 	protected.POST("/events/:id/invitations", eventH.Invite)
 	protected.GET("/events/:id/invitations", eventH.ListInvitations)
 

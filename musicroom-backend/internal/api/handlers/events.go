@@ -221,6 +221,29 @@ func (h *EventHandler) Unvote(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]bool{"removed": changed})
 }
 
+// @Summary     Mark a track as played (host only)
+// @Description Takes the track off the live queue, so the next most-voted track moves to the top. Idempotent: played is false when the track was already marked.
+// @Tags        events
+// @Security    BearerAuth
+// @Produce     json
+// @Param       id      path string true "Event UUID"
+// @Param       trackId path string true "EventTrack UUID"
+// @Success     200 {object} map[string]bool
+// @Failure     403 {object} map[string]string
+// @Failure     404 {object} map[string]string
+// @Router      /events/{id}/tracks/{trackId}/played [post]
+func (h *EventHandler) MarkPlayed(c echo.Context) error {
+	eventID, trackID, err := eventTrackParams(c)
+	if err != nil {
+		return err
+	}
+	played, err := h.svc.MarkPlayed(c.Request().Context(), eventID, mw.UserID(c), trackID)
+	if err != nil {
+		return mapErr(err)
+	}
+	return c.JSON(http.StatusOK, map[string]bool{"played": played})
+}
+
 type inviteRequest struct {
 	UserID string `json:"user_id" validate:"required,uuid"`
 }
