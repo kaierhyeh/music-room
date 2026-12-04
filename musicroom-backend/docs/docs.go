@@ -528,6 +528,66 @@ const docTemplate = `{
                 }
             }
         },
+        "/events/nearby": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Public, not-yet-ended events whose place lies within ` + "`" + `radius` + "`" + ` metres\n(default 2000, max 50000) of the given position, closest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Public events near a position (IoT / proximity bonus)",
+                "parameters": [
+                    {
+                        "type": "number",
+                        "description": "Latitude",
+                        "name": "lat",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "number",
+                        "description": "Longitude",
+                        "name": "lng",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Search radius in metres",
+                        "name": "radius",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/events/{id}": {
             "get": {
                 "security": [
@@ -2284,7 +2344,6 @@ const docTemplate = `{
             ],
             "properties": {
                 "can_edit": {
-                    "description": "Omitted means true: an invitation has always meant \"may edit\", and a\nclient that predates viewers keeps getting what it asked for.",
                     "type": "boolean"
                 },
                 "user_id": {
@@ -2346,7 +2405,6 @@ const docTemplate = `{
             ],
             "properties": {
                 "collaborators": {
-                    "description": "Invited at creation, in the same transaction as the playlist itself.",
                     "type": "array",
                     "maxItems": 100,
                     "items": {
@@ -2455,7 +2513,6 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "refresh_token": {
-                    "description": "Optional: the caller may not have kept it. Without it only the access\ntoken is dropped, and the session dies at the next refresh attempt.",
                     "type": "string"
                 }
             }
