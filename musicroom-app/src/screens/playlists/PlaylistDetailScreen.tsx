@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useRef } from 'react';
+import React, { useCallback, useMemo, useState, useRef } from 'react';
 import { View, StyleSheet, TextInput, Modal, Pressable, FlatList, Platform } from 'react-native';
 import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navigation/native';
 import DraggableFlatList, { RenderItemParams, ScaleDecorator } from 'react-native-draggable-flatlist';
@@ -13,6 +13,10 @@ import Text from '../../components/ui/Text';
 import Button from '../../components/ui/Button';
 import PlaylistByline from '../../components/PlaylistByline';
 import { colors, spacing, fonts, fontSize } from '../../theme';
+import { useOffline, useOnRefresh } from '../../offline/OfflineContext';
+import { queueOp } from '../../offline/sync';
+import { canMove, isPending, project, type ViewTrack } from '../../offline/outbox';
+import { isUnreachable } from '../../offline/fallback';
 
 type Route = RouteProp<{ PlaylistDetail: { playlistId: string } }, 'PlaylistDetail'>;
 
@@ -32,7 +36,7 @@ export default function PlaylistDetailScreen() {
   const { playlistId } = route.params;
 
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
-  const [tracks, setTracks] = useState<PlaylistTrack[]>([]);
+  const [serverTracks, setServerTracks] = useState<PlaylistTrack[]>([]);
   const [version, setVersion] = useState(0);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQ, setSearchQ] = useState('');
@@ -43,7 +47,12 @@ export default function PlaylistDetailScreen() {
   const versionRef = useRef(0);
   const { user } = useAuth();
   const isOwner = !!playlist && !!user && playlist.owner_id === user.id;
-  const tracksRef = useRef<PlaylistTrack[]>([]);
+  // Offline edits not synced yet are shown on top of the last known tracks;
+  // while any is pending, new edits queue behind them to keep their order.
+  const { ops, offline } = useOffline();
+  const queued = offline || ops.length > 0;
+  const tracks = useMemo(() => project(serverTracks, ops, playlistId), [serverTracks, ops, playlistId]);
+  const tracksRef = useRef<ViewTrack[]>([]);
   tracksRef.current = tracks;
   const player = usePreviewPlayer((finishedId) => {
     const list = tracksRef.current;
@@ -52,6 +61,8 @@ export default function PlaylistDetailScreen() {
   });
 
   useFocusEffect(useCallback(() => { load(); }, [playlistId]));
+
+  useOnRefresh(load);
 
   useWebSocket('playlists', playlistId, (msg) => {
     if (msg.type === 'playlist:updated') load();
@@ -65,7 +76,7 @@ export default function PlaylistDetailScreen() {
         playlistsApi.tracks(playlistId),
       ]);
       setPlaylist(pl);
-      setTracks(ts);
+      setServerTracks(ts);
       setVersion(pl.version);
       versionRef.current = pl.version;
       setLoadFailed(false);
@@ -77,6 +88,14 @@ export default function PlaylistDetailScreen() {
 
   async function moveTrack(trackId: string, afterId: string | null) {
     setError('');
+    if (!canMove(trackId, afterId)) {
+      setError('TRACKS ADDED OFFLINE CAN BE MOVED ONCE THEY ARE SYNCED.');
+      return;
+    }
+    if (queued) {
+      await queueOp({ playlistId, kind: 'move', trackId, afterId });
+      return;
+    }
     for (let attempt = 0; ; attempt++) {
       try {
         const res = await playlistsApi.moveTrack(playlistId, trackId, {
@@ -88,6 +107,10 @@ export default function PlaylistDetailScreen() {
         if (attempt > 0) await load();
         return;
       } catch (e: any) {
+        if (isUnreachable(e)) {
+          await queueOp({ playlistId, kind: 'move', trackId, afterId });
+          return;
+        }
         if (e?.response?.status !== 409 || attempt === MOVE_MAX_RETRIES) {
           setError(apiError(e, 'COULD NOT MOVE THIS TRACK'));
           await load();
@@ -99,9 +122,9 @@ export default function PlaylistDetailScreen() {
     }
   }
 
-  async function onDragEnd({ data, from, to }: { data: PlaylistTrack[]; from: number; to: number }) {
+  async function onDragEnd({ data, from, to }: { data: ViewTrack[]; from: number; to: number }) {
     if (from === to) return;
-    setTracks(data);
+    if (!queued) setServerTracks(data);
     const moved = data[to];
     const afterId = to > 0 ? data[to - 1].id : null;
     await moveTrack(moved.id, afterId);
@@ -112,16 +135,24 @@ export default function PlaylistDetailScreen() {
     const data = [...tracks];
     const [moved] = data.splice(from, 1);
     data.splice(to, 0, moved);
-    setTracks(data);
+    if (!queued) setServerTracks(data);
     const afterId = to > 0 ? data[to - 1].id : null;
     await moveTrack(moved.id, afterId);
   }
 
   async function deleteTrack(trackId: string) {
     setError('');
+    if (queued || isPending(trackId)) {
+      await queueOp({ playlistId, kind: 'delete', trackId });
+      return;
+    }
     try {
       await playlistsApi.deleteTrack(playlistId, trackId);
     } catch (e) {
+      if (isUnreachable(e)) {
+        await queueOp({ playlistId, kind: 'delete', trackId });
+        return;
+      }
       setError(apiError(e, 'COULD NOT REMOVE THIS TRACK'));
       return;
     }
@@ -141,19 +172,27 @@ export default function PlaylistDetailScreen() {
 
   async function addTrack(track: Track) {
     setSearchError('');
-    try {
-      await playlistsApi.addTrack(playlistId, track.deezer_id);
-    } catch (e) {
-      setSearchError(apiError(e, 'COULD NOT ADD THIS TRACK'));
-      return;
+    const queue = () => queueOp({ playlistId, kind: 'add', track });
+    if (queued) {
+      await queue();
+    } else {
+      try {
+        await playlistsApi.addTrack(playlistId, track.deezer_id);
+      } catch (e) {
+        if (!isUnreachable(e)) {
+          setSearchError(apiError(e, 'COULD NOT ADD THIS TRACK'));
+          return;
+        }
+        await queue();
+      }
     }
     setShowSearch(false);
     setSearchResults([]);
     setSearchQ('');
-    load();
+    if (!queued) load();
   }
 
-  function renderItem({ item, drag, isActive, getIndex }: RenderItemParams<PlaylistTrack>) {
+  function renderItem({ item, drag, isActive, getIndex }: RenderItemParams<ViewTrack>) {
     const index = getIndex() ?? 0;
     return (
       <ScaleDecorator>
@@ -186,6 +225,7 @@ export default function PlaylistDetailScreen() {
           <View style={{ flex: 1 }}>
             <Text size="sm" accent={player.playingId === item.id}>{item.title}</Text>
             <Text size="xs" dim>{item.artist_name}</Text>
+            {item.pending ? <Text size="xs" style={styles.pending}>{'⧗ WAITING TO SYNC'}</Text> : null}
           </View>
           <Pressable
             onPress={() => player.toggle(item)}
@@ -301,6 +341,7 @@ const styles = StyleSheet.create({
   moveBtns: { marginRight: spacing.sm, justifyContent: 'center' },
   moveBtn: { paddingHorizontal: spacing.xs, paddingVertical: 1 },
   deleteBtn: { padding: spacing.xs },
+  pending: { color: colors.warning },
   previewBtn: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
   modal: { flex: 1, backgroundColor: colors.bg, padding: spacing.md },
   searchRow: { flexDirection: 'row', gap: 8, marginVertical: spacing.sm },

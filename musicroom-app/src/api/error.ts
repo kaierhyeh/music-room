@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios';
 import { NotApiError } from './client';
+import { OfflineError } from '../offline/fallback';
 
 const VALIDATOR_FIELD = /Error:Field validation for '(\w+)'/g;
 
@@ -59,6 +60,7 @@ function readable(message: string, status?: number): string {
 }
 
 export function apiError(e: unknown, fallback: string): string {
+  if (e instanceof OfflineError) return 'CANNOT REACH THE SERVER. THIS IS UNAVAILABLE OFFLINE.';
   if (e instanceof NotApiError) return 'THE SERVER URL DOES NOT POINT AT THE MUSICROOM API. CHECK IT BELOW.';
   if (isAxiosError(e)) {
     const data = e.response?.data as { message?: unknown; error?: unknown } | undefined;

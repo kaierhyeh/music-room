@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import { getBaseUrl, getTokens, setTokens, clearTokens } from '../storage/storage';
+import { withOfflineCache } from '../offline/fallback';
 
 let client: AxiosInstance | null = null;
 let onUnauthenticated: (() => void) | null = null;
@@ -29,7 +30,8 @@ export function setUnauthenticatedHandler(cb: () => void) {
 
 async function buildClient(): Promise<AxiosInstance> {
   const baseURL = await getBaseUrl();
-  const instance = axios.create({ baseURL });
+  // Without a timeout, an unreachable LAN host can hang a request for over a minute.
+  const instance = axios.create({ baseURL, timeout: 15000 });
 
   instance.interceptors.request.use(async (config) => {
     const tokens = await getTokens();
@@ -104,10 +106,13 @@ export async function api<T = unknown>(
   data?: unknown,
 ): Promise<T> {
   const c = await getClient();
-  const res = await c[method]<T>(path, data);
-  const type = String(res.headers['content-type'] ?? '');
-  if (res.status !== 204 && !type.includes('application/json')) {
-    throw new NotApiError(String(c.defaults.baseURL));
-  }
-  return res.data;
+  const baseURL = String(c.defaults.baseURL);
+  return withOfflineCache(baseURL, method, path, async () => {
+    const res = await c[method]<T>(path, data);
+    const type = String(res.headers['content-type'] ?? '');
+    if (res.status !== 204 && !type.includes('application/json')) {
+      throw new NotApiError(baseURL);
+    }
+    return res.data;
+  });
 }

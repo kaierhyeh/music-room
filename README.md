@@ -5,7 +5,7 @@ Collaborative music platform: live voting events (**Music Track Vote**), real-ti
 | Directory | Stack |
 | :--- | :--- |
 | `musicroom-backend/` | Go 1.25 + Echo v4 + PostgreSQL 16 (`sqlc`, `golang-migrate`) + Gorilla WebSocket |
-| `musicroom-app/` | React Native / Expo **SDK 57** + TypeScript (Android, iOS, Responsive Web) |
+| `musicroom-app/` | React Native / Expo **SDK 58** + TypeScript (Android, iOS, Responsive Web) |
 
 ---
 

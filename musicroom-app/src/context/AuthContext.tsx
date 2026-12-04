@@ -6,6 +6,8 @@ import { getTokens, setTokens, clearTokens, getBaseUrl, type Tokens } from '../s
 import { authApi } from '../api/auth';
 import { usersApi, type User } from '../api/users';
 import { setUnauthenticatedHandler } from '../api/client';
+import { OfflineError } from '../offline/fallback';
+import { clearOfflineData } from '../offline/sync';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -54,8 +56,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const me = await usersApi.me();
         setUser(me);
-      } catch {
-        await clearTokens();
+      } catch (e) {
+        // Offline with no cached profile: keep the session for the next launch.
+        // A refused token is already cleared by the 401 interceptor.
+        if (!(e instanceof OfflineError)) await clearTokens();
       }
     }
     setLoading(false);
@@ -119,6 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
     await clearTokens();
+    await clearOfflineData();
     setUser(null);
   }
 
