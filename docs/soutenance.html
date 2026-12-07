@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MusicRoom Soutenance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  work: dossier de soutenance, précis, dense, lisible ; bilingue FR / zh-TW
+   IDEA   l'écran terminal de l'app elle-même (VT323 vert sur noir, scanlines) devient le carnet de défense
+   PICTURE schéma d'architecture vivant : un jeton parcourt le vrai trajet d'une requête, étape par étape
+   COLOUR noir #0d0d0d / vert phosphore #4db854 / ambre pour les conflits, rouge pour les refus ; version papier en clair
+   TYPE   VT323 (titres, chiffres) + Inter (texte) + IBM Plex Mono (code) ; Noto Sans TC pour le chinois
+   LAYOUT titre + scénarios en haut, schéma pleine largeur, panneau d'étape dessous ; ensuite bandes de simulateurs */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f2e9,#0d0d0d);--surf:light-dark(#ffffff,#141816);--surf2:light-dark(#eceadf,#1b201d);
+--ink:light-dark(#14170f,#d8d8c8);--dim:light-dark(#585c50,#86887a);--line:light-dark(#d6d4c6,#2a2e2b);
+--acc:light-dark(#1d7a29,#4db854);--accsoft:light-dark(#dff0dd,#15301a);--warn:light-dark(#8f6200,#d9ad35);--warnsoft:light-dark(#f7ecd0,#2e2508);
+--bad:light-dark(#b02000,#ff6646);--badsoft:light-dark(#f8dcd4,#361209);
+--cjk:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,var(--cjk);overflow-x:clip}
+h1,h2,h3{font-family:VT323,"Courier New",monospace;font-weight:400;line-height:1.05;letter-spacing:0;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,6vw,60px);color:var(--acc)}
+h2{font-size:clamp(32px,4vw,44px);color:var(--acc);margin-bottom:6px}
+h3{font-size:26px;margin-bottom:6px}
+p{margin:0 0 10px;max-width:70ch;text-wrap:pretty}
+code,pre,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:14px}
+code{background:var(--surf2);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--surf2);border:1px solid var(--line);padding:12px 14px;border-radius:6px;overflow-x:auto;margin:8px 0;line-height:1.45}
+a{color:var(--acc)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);border-top:1px solid var(--line)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{color:var(--dim);font-size:17px}
+.scroll{overflow-x:auto}
+nav.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:0 max(5vw,16px)}
+nav.top .in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:12px}
+nav.top .links{flex:1;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav.top a{flex:none;font-family:VT323,monospace;font-size:21px;color:var(--dim);text-decoration:none;padding:12px 10px}
+nav.top a:hover{color:var(--acc)}
+.lang{flex:none;display:flex;gap:4px}
+.lang button{font:600 13px "IBM Plex Mono",var(--cjk);border:1px solid var(--line);background:var(--surf);border-radius:4px;padding:6px 10px;min-height:34px}
+.lang button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.hero{padding-top:28px}
+.hero .head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:16px 32px;align-items:end;margin-bottom:16px}
+.stack-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.chip{font:600 13px "IBM Plex Mono",monospace;border:1px solid var(--line);background:var(--surf);padding:4px 8px;border-radius:4px;white-space:nowrap}
+.chip.g{border-color:var(--acc);color:var(--acc)}
+.scen{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{font:600 14px Inter,var(--cjk);border:1px solid var(--line);background:var(--surf);color:var(--ink);padding:10px 14px;border-radius:6px;min-height:44px}
+.btn:hover{border-color:var(--acc)}
+.btn:focus-visible,.node:focus-visible,.lang button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.btn.sm{padding:6px 10px;min-height:36px;font-size:13px}
+.crt{position:relative;background:var(--surf);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.crt::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 2px,color-mix(in srgb,var(--acc) 5%,transparent) 2px 3px)}
+#arch{display:block;width:100%;min-width:720px;height:auto}
+.node rect{fill:var(--surf2);stroke:var(--line);stroke-width:1.5;transition:fill .25s,stroke .25s}
+.node text{fill:var(--ink);font:600 14px Inter,var(--cjk)}
+.node .sub{fill:var(--dim);font:400 12px "IBM Plex Mono",var(--cjk)}
+.node{cursor:pointer}
+.node.hit rect{fill:var(--accsoft);stroke:var(--acc)}
+.node.cur rect{fill:var(--acc);stroke:var(--acc)}
+.node.cur text,.node.cur .sub{fill:var(--bg)}
+.node.sel rect{stroke:var(--warn);stroke-width:2.5}
+.edge{stroke:var(--line);stroke-width:1.5;fill:none}
+.edge.hit{stroke:var(--acc);stroke-width:2.5;stroke-dasharray:6 5}
+.frame{fill:none;stroke:var(--acc);stroke-width:1;stroke-dasharray:3 4;opacity:.6}
+.flabel{fill:var(--acc);font:20px VT323,var(--cjk)}
+#tok{fill:var(--warn);stroke:var(--bg);stroke-width:2}
+.panel{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0;border-top:1px solid var(--line)}
+.panel>div{padding:16px 18px}
+.panel>div+div{border-left:1px solid var(--line)}
+.stepno{font:28px VT323,monospace;color:var(--warn)}
+.ctrl{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px}
+.kv b{color:var(--dim);font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.card h3{color:var(--ink)}
+.why dt{font:600 13px "IBM Plex Mono",var(--cjk);color:var(--dim);margin-top:8px}
+.why dd{margin:2px 0 0}
+.lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;margin-top:18px;align-items:start}
+.log{font:13px/1.5 "IBM Plex Mono",var(--cjk);background:var(--surf2);border:1px solid var(--line);border-radius:6px;padding:10px 12px;height:200px;overflow:auto}
+.log div{padding:1px 0}
+.ok{color:var(--acc)}.wa{color:var(--warn)}.ko{color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 13px "IBM Plex Mono",var(--cjk);color:var(--dim)}
+.vrow{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surf);margin-bottom:6px;transition:transform .3s}
+.vrow .rk{font:24px VT323,monospace;color:var(--dim)}
+.vrow.top{border-color:var(--acc)}
+.vrow.top .rk{color:var(--acc)}
+.bar{height:6px;background:var(--surf2);border-radius:3px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .3s}
+.voters{display:flex;gap:4px;flex-wrap:wrap}
+.vb{font:600 12px "IBM Plex Mono",monospace;border:1px solid var(--line);background:var(--surf2);border-radius:4px;padding:6px 8px;min-width:36px;min-height:34px}
+.vb.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.pos{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;font:14px "IBM Plex Mono",monospace;padding:5px 8px;border-bottom:1px solid var(--line)}
+.pos.new{background:var(--accsoft)}
+.pos .v{color:var(--dim);white-space:nowrap}
+.big{font:clamp(44px,6vw,64px)/1 VT323,monospace;color:var(--acc)}
+.big.wa{color:var(--warn)}.big.ko{color:var(--bad)}
+.meter{height:14px;border-radius:7px;background:var(--surf2);border:1px solid var(--line);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--acc);transition:width .3s,background .3s}
+.geo{position:relative;aspect-ratio:1;max-width:380px;width:100%;margin:0 auto;touch-action:none}
+.geo svg{width:100%;height:100%;display:block}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+label.r{display:block;font-size:14px;color:var(--dim);margin-top:8px}
+.phones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.phone{border:2px solid var(--line);border-radius:14px;padding:12px 10px;text-align:center;background:var(--surf);transition:border-color .3s}
+.phone .st{font:24px VT323,monospace}
+.phone.on{border-color:var(--acc)}.phone.on .st{color:var(--acc)}
+.phone.off{border-color:var(--bad)}.phone.off .st{color:var(--bad)}
+.phone.thief{border-style:dashed}
+.bench{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.bench .card{display:flex;flex-direction:column;gap:6px}
+.bench small{color:var(--dim);font-size:14px}
+.status{display:inline-block;font:600 12px "IBM Plex Mono",var(--cjk);padding:2px 7px;border-radius:4px;white-space:nowrap}
+.s-ok{background:var(--accsoft);color:var(--acc)}.s-wa{background:var(--warnsoft);color:var(--warn)}.s-na{background:var(--surf2);color:var(--dim)}
+.qa{border:1px solid var(--line);border-radius:8px;background:var(--surf);margin-bottom:8px}
+.qa summary{cursor:pointer;padding:14px 16px;font-weight:600;list-style:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start}
+.qa summary::-webkit-details-marker{display:none}
+.qa .n{font:24px/1 VT323,monospace;color:var(--acc)}
+.qa .a{padding:0 16px 14px 52px}
+.qa .a p{max-width:none}
+.known{font:600 12px "IBM Plex Mono",var(--cjk);border:1px solid var(--line);background:var(--surf2);border-radius:4px;padding:4px 8px;white-space:nowrap}
+.qa.k{border-color:var(--acc)}.qa.k .known{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.prog{font:22px VT323,monospace;color:var(--dim)}
+.demo li{margin-bottom:10px}
+.copyrow{position:relative}
+.copyrow .btn{position:absolute;top:6px;right:6px;min-height:30px;padding:4px 10px;font-size:12px}
+footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px;border-top:1px solid var(--line)}
+/* Chinois : VT323 n'a pas de glyphes CJK, les titres passent en Noto Sans TC */
+html[lang^=zh] body{line-height:1.75}
+html[lang^=zh] :is(h1,h2,h3){font-family:var(--cjk);font-weight:700;line-height:1.3}
+html[lang^=zh] h1{font-size:clamp(32px,4.6vw,48px)}
+html[lang^=zh] h2{font-size:clamp(24px,3vw,32px)}
+html[lang^=zh] h3{font-size:19px}
+html[lang^=zh] nav.top a{font:600 15px var(--cjk);padding:14px 10px}
+html[lang^=zh] :is(.stepno,.prog){font:700 18px var(--cjk)}
+html[lang^=zh] .phone .st{font:700 17px var(--cjk);padding:4px 0}
+html[lang^=zh] .flabel{font:600 14px var(--cjk)}
+@media(max-width:900px){.hero .head{grid-template-columns:minmax(0,1fr)}.stack-chips{justify-content:flex-start}.grid3,.bench{grid-template-columns:minmax(0,1fr)}.lab{grid-template-columns:minmax(0,1fr)}.panel{grid-template-columns:minmax(0,1fr)}.panel>div+div{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){.grid2{grid-template-columns:minmax(0,1fr)}.hero .head{grid-template-columns:minmax(0,1fr)}.stack-chips{justify-content:flex-start}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--dim);font-size:12px}.qa .a{padding-left:16px}.phones{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<nav class="top"><div class="in">
+  <div class="links" id="navlinks"></div>
+  <div class="lang" role="group" aria-label="Langue / 語言">
+    <button data-lang="fr" aria-pressed="true">FR</button><button data-lang="zh" aria-pressed="false">中文</button>
+  </div>
+</div></nav>
+
+<section class="band hero" id="archi" style="border-top:0"><div class="wrap">
+  <div class="head">
+    <div>
+      <h1 data-i="h1"></h1>
+      <p class="lede" data-i="heroLede"></p>
+    </div>
+    <div class="stack-chips">
+      <span class="chip g">Go 1.25 · Echo v4</span><span class="chip g">PostgreSQL 16 · sqlc</span><span class="chip">Gorilla WebSocket</span><span class="chip">Expo SDK 58 · React Native</span><span class="chip">TypeScript</span><span class="chip">Docker Compose</span>
+    </div>
+  </div>
+  <div class="scen" id="scen" role="tablist"></div>
+  <div class="crt">
+    <div class="scroll"><svg id="arch" viewBox="0 0 900 372" role="img"></svg></div>
+    <div class="panel">
+      <div>
+        <div class="stepno" id="stepno"></div>
+        <p id="steptxt" style="margin-bottom:4px"></p>
+        <p class="mono" id="stepfile" style="color:var(--dim);font-size:13px"></p>
+        <div class="ctrl">
+          <button class="btn sm" id="prev" data-i="prev"></button>
+          <button class="btn sm" id="next" data-i="next"></button>
+          <button class="btn sm" id="play"></button>
+        </div>
+      </div>
+      <div>
+        <h3 id="nodetitle"></h3>
+        <div class="kv" id="nodekv"></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="choix"><div class="wrap">
+  <h2 data-i="choixH"></h2>
+  <p class="lede" data-i="choixLede"></p>
+  <div class="grid3" id="choices" style="margin-top:18px"></div>
+</div></section>
+
+<section class="band" id="vote"><div class="wrap">
+  <h2 data-i="voteH"></h2>
+  <p class="lede" data-i="voteLede"></p>
+  <div class="lab">
+    <div><div id="queue"></div>
+      <div class="ctrl"><button class="btn" id="vnext" data-i="vnext"></button><button class="btn" id="vrace" data-i="vrace"></button><button class="btn" id="vreset" data-i="reset"></button></div>
+    </div>
+    <div><h3 data-i="serverLog"></h3><div class="log" id="vlog"></div>
+      <p style="margin-top:10px;font-size:14px;color:var(--dim)" data-i="voteNote"></p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="playlist"><div class="wrap">
+  <h2 data-i="plH"></h2>
+  <p class="lede" data-i="plLede"></p>
+  <div class="lab">
+    <div class="card">
+      <h3 data-i="fracH"></h3>
+      <p style="font-size:15px" data-i="fracP"></p>
+      <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:end;margin:8px 0">
+        <div class="big" id="fgapexp">2⁰</div><div><div style="font-size:14px;color:var(--dim)" data-i="gapLabel"></div><div class="meter"><i id="fmeter" style="width:100%"></i></div></div>
+      </div>
+      <div id="flist" style="max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:6px"></div>
+      <div class="ctrl"><button class="btn" id="fins" data-i="fins"></button><button class="btn" id="fins10">×10</button><button class="btn" id="freset" data-i="reset"></button></div>
+      <p id="fmsg" style="font-size:14px;margin-top:8px;color:var(--dim)"></p>
+    </div>
+    <div class="card">
+      <h3 data-i="occH"></h3>
+      <p style="font-size:15px" data-i="occP"></p>
+      <div class="log" id="occlog" style="height:250px"></div>
+      <div class="ctrl"><button class="btn" id="occstep" data-i="nextStep"></button><button class="btn" id="occreset" data-i="restart"></button></div>
+      <p style="font-size:14px;margin-top:8px;color:var(--dim)" data-i="occNote"></p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="geo"><div class="wrap">
+  <h2 data-i="geoH"></h2>
+  <p class="lede" data-i="geoLede"></p>
+  <div class="lab">
+    <div class="card"><div class="geo" id="geobox"><svg id="geosvg" viewBox="0 0 400 400"></svg></div></div>
+    <div>
+      <label class="r" for="grad"><span data-i="radiusLabel"></span><b id="gradv"></b></label><input type="range" id="grad" min="20" max="500" value="150">
+      <label class="r" for="gtime"><span data-i="timeLabel"></span><b id="gtimev"></b></label><input type="range" id="gtime" min="18" max="25" step="0.25" value="21">
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0">
+        <div class="card"><div style="font-size:14px;color:var(--dim)" data-i="distance"></div><div class="big" id="gdist">0 m</div></div>
+        <div class="card"><div style="font-size:14px;color:var(--dim)" data-i="apiResp"></div><div class="big" id="gres">200</div></div>
+      </div>
+      <pre id="gcalc"></pre>
+      <p style="font-size:14px;color:var(--dim)" data-i="geoNote"></p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="secu"><div class="wrap">
+  <h2 data-i="secH"></h2>
+  <p class="lede" data-i="secLede"></p>
+  <div class="lab">
+    <div>
+      <div class="phones" id="phones"></div>
+      <div class="ctrl"><button class="btn" id="sout" data-i="sout"></button><button class="btn" id="sreset" data-i="sreset"></button><button class="btn" id="ssteal" data-i="ssteal"></button><button class="btn" id="sinit" data-i="restart"></button></div>
+    </div>
+    <div><h3 data-i="backendDoes"></h3><div class="log" id="slog" style="height:220px"></div></div>
+  </div>
+  <div class="scroll" style="margin-top:22px"><table class="stack">
+    <thead><tr><th data-i="thLayer"></th><th data-i="thMech"></th><th data-i="thThreat"></th></tr></thead>
+    <tbody id="sectable"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="bench"><div class="wrap">
+  <h2 data-i="benchH"></h2>
+  <p class="lede" data-i="benchLede"></p>
+  <div class="bench" style="margin-top:18px" id="benchcards"></div>
+  <h3 style="margin-top:26px" data-i="x100H"></h3>
+  <p data-i="x100P"></p>
+</div></section>
+
+<section class="band" id="bonus"><div class="wrap">
+  <h2 data-i="bonusH"></h2>
+  <div class="grid2" style="margin-top:16px" id="bonuses"></div>
+</div></section>
+
+<section class="band" id="sujet"><div class="wrap">
+  <h2 data-i="specH"></h2>
+  <p class="lede" data-i="specLede"></p>
+  <div class="scroll"><table class="stack"><thead><tr><th data-i="thChap"></th><th data-i="thContent"></th><th data-i="thState"></th><th data-i="thProof"></th></tr></thead><tbody id="spec"></tbody></table></div>
+</div></section>
+
+<section class="band" id="qa"><div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap"><h2 data-i="qaH"></h2><div class="prog" id="qprog"></div></div>
+  <p class="lede" data-i="qaLede"></p>
+  <div id="qas" style="margin-top:14px"></div>
+</div></section>
+
+<section class="band" id="demo"><div class="wrap">
+  <h2 data-i="demoH"></h2>
+  <div class="grid2" style="margin-top:12px">
+    <ol class="demo" id="demolist"></ol>
+    <div id="cmds"></div>
+  </div>
+  <p style="font-size:14px;color:var(--dim);margin-top:8px" data-i="demoNote"></p>
+</div></section>
+
+<footer data-i="footer"></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ======================================================================
+   TEXTES : tout ce qui est lu par un humain est ici, en deux langues.
+   Les données neutres (positions, fichiers, commandes) sont plus bas.
+   ====================================================================== */
+const I18N={
+fr:{
+ htmlLang:'fr',title:'MusicRoom · Soutenance',
+ nav:['Architecture','Choix techniques','Vote','Playlist','Géolocalisation','Sécurité','Montée en charge','Bonus','Sujet','Questions','Démo'],
+ h1:"MusicRoom, de la requête à l'écran",
+ heroLede:"L'application mobile se comporte comme une télécommande : elle ne conserve aucun état et se contente de transmettre des intentions. C'est le backend Go qui fait autorité. Choisissez un scénario, puis suivez le jeton : chaque étape indique quel fichier intervient, et pour quelle raison.",
+ scenAria:'Scénarios',archAria:"Schéma d'architecture",
+ prev:'◀ Étape précédente',next:'Étape suivante ▶',play:'Lecture automatique',pause:'Pause',
+ nodeHintT:'Cliquez sur un bloc',nodeHint:"Chaque bloc du schéma est cliquable : vous y trouverez son rôle, les fichiers concernés et l'argument à faire valoir devant le correcteur.",
+ kvRole:'Rôle',kvFiles:'Fichiers',kvArg:'Argument',
+ step:(i,n,t)=>`Étape ${i} sur ${n} · ${t}`,
+ frBackend:'Backend Go · :8080',frClients:'Clients',frData:'Données et services',
+ N:{
+  mobile:['App iOS / Android','Expo · React Native',"Un client volontairement mince : il affiche l'état et transmet les intentions de l'utilisateur, sans jamais rien trancher lui-même. Les jetons sont rangés dans SecureStore (Keychain / Keystore).","Une seule base de code pour trois plateformes, et un backend qui demeure l'unique source de vérité (TestServer_BackendIsTheSourceOfTruth)."],
+  web:['Web responsive','Expo Web · :8081',"Le même code que l'application mobile ; seuls le stockage et l'URL passent par des modules .web.ts. La mise en page change de forme à 900 px.","Le bonus VI.1 est obtenu sans seconde application à maintenir."],
+  ngrok:['Tunnel ngrok','HTTPS → :8080',"Expose l'API locale en HTTPS pour qu'un vrai téléphone puisse la joindre ; Metro, lui, emprunte un tunnel Cloudflare.","L'adresse du serveur se règle depuis l'écran de connexion, comme l'exige le point V.5."],
+  mw:['Middlewares Echo','Recover·BodyLimit·RateLimit·CORS·JWT·Audit',"Toute requête traverse cette chaîne : limite de 20 req/s par IP et de 10 req/min sur /auth, vérification du JWT, puis audit.","Toutes les écritures passent par REST : la sécurité n'est donc écrite qu'une seule fois."],
+  rest:['REST','+ Swagger',"Des handlers HTTP minces : ils lisent la requête, appellent un service et traduisent les erreurs en 401, 402, 403, 409 ou 429.","Chaque route est documentée, ce que vérifie TestAPI_EveryRouteIsDocumented."],
+  ws:['WS + tickets','ticket de 30 s',"La connexion WebSocket est authentifiée par un ticket à usage unique, ce qui évite de placer le JWT dans l'URL.","Un navigateur ne peut pas ajouter d'en-tête Authorization à un WebSocket, et une URL finit toujours par apparaître dans des journaux."],
+  svc:['Services','logique métier',"Auth, User, Friend, Event, Playlist, Track, Subscription : c'est ici que vivent les transactions, les droits et les licences.","La logique métier ignore tout de HTTP et des WebSockets ; elle se teste donc isolément, en unitaire comme en intégration."],
+  hub:['Hub WS','salles en mémoire',"Une table « salle → clients » protégée par un RWMutex ; chaque client dispose d'un canal d'envoi tamponné (16 messages), et les envois ne bloquent jamais.","Un téléphone lent ne retarde jamais la diffusion aux autres. CloseRoom ferme toutes les connexions lorsqu'une playlist devient privée."],
+  audit:['Audit (worker)',"canal de 1024, vidé à l'arrêt","Consigne de façon asynchrone l'utilisateur, l'action, la ressource, la plateforme, le modèle, la version, l'IP et le statut.","Répond à l'exigence V.6, qui demande de journaliser chaque action, sans pour autant ralentir les requêtes."],
+  pg:['PostgreSQL 16','sqlc · pgx · migrations',"La source de vérité. Les invariants y sont exprimés sous forme de contraintes : clés composites, CHECK, index partiels, citext, pg_trgm.","Même lorsque deux requêtes entrent en concurrence, la base refuse tout état invalide."],
+  dz:['API Deezer','recherche + extraits de 30 s',"Le catalogue musical. Le backend l'interroge et conserve les résultats dans la table tracks.","Les URL d'extraits expirent ; GET /tracks/:id/preview les renouvelle. Le SDK ne fait pas le cœur du travail à notre place."],
+  ggl:['Google OAuth','PKCE S256',"Sert uniquement à l'identité : connexion, liaison et dissociation du compte.","Le code d'échange ne sert qu'une fois, et le verifier PKCE est comparé en temps constant."],
+  mail:['MailHog / SMTP',':8025',"Envoie les mails de vérification (valables 24 h) et de réinitialisation (valables 1 h).","Toute inscription par mot de passe doit être confirmée par mail (V.1)."]
+ },
+ S:[
+  ['Voter pour un titre',[
+   "L'app envoie POST /events/:id/tracks/:trackId/vote, accompagné du JWT et des en-têtes X-Platform, X-Device-Model et X-App-Version.",
+   "Le tunnel HTTPS achemine la requête jusqu'au port 8080.",
+   "Le limiteur par IP s'applique d'abord, puis le JWT est vérifié (jti non révoqué, epoch à jour) ; l'audit met enfin l'action en file.",
+   "Le handler lit les paramètres et appelle EventService.Vote.",
+   "Le service contrôle la visibilité et la licence : l'utilisateur est-il invité ? L'heure du serveur tombe-t-elle dans la fenêtre ? La distance calculée par Haversine reste-t-elle sous le rayon ?",
+   "INSERT INTO votes … ON CONFLICT DO NOTHING : un double appui n'insère aucune ligne.",
+   "Seulement si RowsAffected() > 0, le service relit la file, triée par vote_count DESC, created_at ASC.",
+   "Le hub diffuse queue:updated dans la salle de l'événement (RLock, envoi non bloquant).",
+   "Tous les clients reçoivent la même file, dans le même ordre."]],
+  ['Déplacer un titre',[
+   "PATCH move { track_id, after_track_id, version: 10 } : le client exprime une intention, « après tel titre », et non un index.",
+   "JWT, limiteur et audit, comme pour toute requête.",
+   "Le handler transmet à PlaylistService.MoveTrack.",
+   "Vérification des droits : il faut être propriétaire, ou collaborateur avec can_edit ; sans Premium, la réponse est 402.",
+   "BEGIN ; SELECT version … FOR UPDATE. Si la version n'est plus 10 : ROLLBACK et 409.",
+   "Position = (pL + pU) / 2, renumérotation si l'écart passe sous 2e-6, version portée à 11, puis COMMIT.",
+   "playlist:updated est diffusé dans la salle de la playlist.",
+   "L'autre éditeur reçoit la nouvelle liste ; s'il avait un geste en cours, il recevra un 409 et réessaiera de lui-même."]],
+  ['Ouvrir le temps réel',[
+   "L'app envoie POST /ws-tickets avec son JWT.",
+   "Contrôle du JWT, comme d'habitude.",
+   "TicketStore.Issue : 32 octets aléatoires, une durée de vie de 30 s, et les métadonnées du client conservées.",
+   "Réponse { ticket, expires_in: 30 }, puis GET /ws/events/:id?ticket=…",
+   "Consume(ticket) lit et supprime le ticket en une seule opération, sous mutex : le rejouer échoue.",
+   "Identify : la connexion WebSocket est auditée avec la plateforme et l'appareil.",
+   "roomGuard (public, privé ou sur invitation), puis 101 Switching Protocols et hub.Add(salle, conn)."]],
+  ['Connexion Google',[
+   "L'app génère un verifier de 32 octets et son challenge S256, puis ouvre le navigateur du système.",
+   "L'utilisateur s'authentifie auprès de Google.",
+   "Au retour, le backend échange le code Google, crée ou retrouve l'utilisateur, puis émet un code de remise à usage unique.",
+   "Le deep link musicroom://… ne transporte que ce code. Une app malveillante qui l'intercepterait ne posséderait pas le verifier.",
+   "POST /auth/google/exchange : le challenge est vérifié avec subtle.ConstantTimeCompare, puis le JWT et le refresh token sont émis.",
+   "La session est créée, et une nouvelle famille de refresh tokens est ouverte."]],
+  ['Inscription',[
+   "POST /auth/register.",
+   "Limiteur de /auth : 10 req/min par IP, rafale de 3.",
+   "Le handler transmet à AuthService.Register.",
+   "Hachage bcrypt au coût 12 (environ 200 ms) ; l'adresse, de type citext, doit être unique.",
+   "L'utilisateur est créé non vérifié, avec un jeton de vérification valable 24 h.",
+   "Le mail part ; tant que le lien n'a pas été cliqué, la connexion répond 403."]],
+  ['Chercher un titre',[
+   "GET /tracks/search?q=…",
+   "JWT et limiteur.",
+   "Le handler transmet à TrackService.Search.",
+   "L'appel au catalogue part toujours du backend, jamais directement du client.",
+   "L'API publique de Deezer renvoie les métadonnées et un extrait de 30 s.",
+   "Les titres sont insérés ou mis à jour dans la table tracks, un cache local auquel renvoient votes et playlists."]]
+ ],
+ choixH:'Chaque choix écarte une alternative',
+ choixLede:"Le sujet (IV.1, V.3, V.4) exige que la stack soit justifiée. En soutenance, une bonne justification tient en trois temps : ce que l'on a retenu, ce que l'on a écarté, et le prix que l'on accepte de payer.",
+ whyL:'pourquoi',rejL:'alternative écartée',costL:'contrepartie acceptée',
+ C:[
+  ['Go et Echo','backend',"Une goroutine ne coûte qu'environ 2 Ko de pile : tenir 1 500 WebSockets ne pose aucune difficulté. Le binaire est statique et tient dans une image Alpine ; le routage et les middlewares restent explicites.",'Node / NestJS, Django',"Un code plus verbeux : il faut écrire soi-même ce qu'un framework plus lourd fournirait."],
+  ['PostgreSQL et sqlc','données',"Le SQL est écrit à la main, puis compilé en Go typé. On garde un accès direct à FOR UPDATE, ON CONFLICT, citext, pg_trgm et aux index partiels, sans aucun problème N+1.",'Un ORM (GORM, Prisma)',"Chaque requête doit être rédigée ; en échange, aucun plan d'exécution ne reste caché."],
+  ['REST pour écrire, WebSocket pour diffuser','temps réel',"Toutes les modifications entrent par la même porte : validation, JWT, limiteur, audit, codes HTTP et Swagger ne sont écrits qu'une fois.",'Tout en WebSocket',"Une requête suivie d'une diffusion, au lieu d'un message unique ; l'écart de latence mesuré est négligeable."],
+  ['Tickets WebSocket à usage unique','auth WS',"Valables 30 s, longs de 32 octets, consommés de façon atomique : le JWT n'apparaît jamais dans une URL susceptible d'être journalisée.",'Le JWT dans la query string',"Un aller-retour HTTP supplémentaire à chaque connexion."],
+  ['React Native et Expo','client',"Une seule base TypeScript pour Android, iOS et le web (bonus VI.1). L'app reste une télécommande, dépourvue de logique métier.",'Du natif, en Kotlin et en Swift',"Un accès moins direct au système, et une dépendance au rythme de sortie des SDK Expo."],
+  ['Deezer, via le backend','catalogue',"Une API publique sans clé, avec des extraits de 30 s. Le backend sert d'intermédiaire, met en cache et renouvelle les URL signées lorsqu'elles expirent.",'Spotify (OAuth et compte Premium)',"Seuls des extraits sont disponibles, pas les morceaux complets."],
+  ['Des invariants garantis par la base','intégrité',"Ce que la base garantit, aucune course ne peut le défaire : amitiés canoniques (user_a < user_b), une seule demande en attente à la fois, CHECK sur la licence temps et lieu.",'Des vérifications en Go uniquement',"Des migrations à rédiger avec davantage de soin."],
+  ['Expiration Premium calculée à la lecture','abonnement',"Le palier effectif est déterminé au moment où on le lit : ni tâche planifiée, ni décalage possible.",'Une tâche cron de rétrogradation',"Un calcul à chaque lecture, d'un coût négligeable."],
+  ['Hors ligne côté client uniquement','ADR 0001',"Toutes les requêtes transitent par api() : le cache de lecture et la file d'écritures s'y branchent sans toucher ni au backend, ni aux écrans.",'Une synchronisation serveur (CRDT)',"Seules les modifications de titres de playlist fonctionnent hors ligne, et le serveur l'emporte en cas de conflit."]
+ ],
+ voteH:"Music Track Vote : chaque vote ne compte qu'une fois, et l'ordre est le même partout",
+ voteLede:`La table <code>votes</code> a pour clé primaire le couple <code>(event_track_id, user_id)</code>, et l'insertion passe par <code>INSERT … ON CONFLICT DO NOTHING</code>. La diffusion WebSocket n'a lieu que si <code>RowsAffected() &gt; 0</code>, et la file est triée par <code>vote_count DESC, created_at ASC</code>. Cliquez deux fois sur le même votant : le second vote est absorbé sans effet. Un clic droit retire le vote.`,
+ vnext:'Hôte : passer au titre suivant',vrace:'Concurrence : deux « suivant » simultanés',reset:'Réinitialiser',restart:'Recommencer',nextStep:'Étape suivante',
+ serverLog:'Journal du serveur',
+ voteNote:`Fichiers : <code>internal/service/event.go</code>, <code>queries/votes.sql</code>. Test : <code>TestVote_ConcurrentVotesAreAllCountedExactlyOnce</code>. Passer au titre suivant exécute <code>UPDATE … WHERE played_at IS NULL</code> : deux appuis simultanés ne font sauter qu'un seul titre.`,
+ vCount:(n,c)=>`${n} vote${n>1?'s':''} · suggéré en ${c}ᵉ position`,
+ vEmpty:'La file est vide : la soirée est terminée.',
+ vInit:'Événement prêt : trois titres suggérés, aucun vote.',
+ vDup:(u,t)=>`${u} vote de nouveau pour « ${t} » : ON CONFLICT DO NOTHING, aucune ligne insérée, aucune diffusion.`,
+ vOk:u=>`${u} vote : INSERT dans votes, une ligne insérée, queue:updated diffusé.`,
+ vDel:u=>`${u} retire son vote : DELETE, puis queue:updated.`,
+ vNext:id=>`Hôte : UPDATE event_tracks SET played_at = now() WHERE id = ${id} AND played_at IS NULL → une ligne, le titre quitte la file.`,
+ vRace1:id=>`Premier appui : played_at IS NULL est vrai → une ligne, le titre ${id} est marqué comme joué.`,
+ vRace2:`Second appui, même titre : played_at est déjà renseigné → aucune ligne → {"played": false}. Aucun titre n'est sauté.`,
+ plH:'Playlist Editor : verrou, version et positions fractionnaires',
+ plLede:`Deux problèmes distincts appellent deux verrous distincts. Le verrou <b>optimiste</b>, porté par la colonne <code>version</code>, couvre le temps de réflexion humain qui sépare deux requêtes. Le verrou <b>pessimiste</b>, <code>SELECT … FOR UPDATE</code>, rend atomique la séquence « lire la version, calculer la position, incrémenter » à l'intérieur de la transaction.`,
+ fracH:'1. Indexation fractionnaire',
+ fracP:`Insérer un titre entre deux voisins revient à lui attribuer la position <code>(pL + pU) / 2</code> : une seule ligne est modifiée. Insérez plusieurs fois au même endroit : l'écart se réduit de moitié à chaque fois, jusqu'au seuil de <code>2×10⁻⁶</code>, où toute la liste est renumérotée 1.0, 2.0, 3.0… sous le même verrou.`,
+ gapLabel:'écart entre A et son voisin',fins:'Insérer juste après A',
+ fInit:"La renumérotation se déclenche lorsque l'écart passe sous 2×10⁻⁶, c'est-à-dire après 19 insertions au même endroit.",
+ fRenorm:"L'écart est passé sous 2×10⁻⁶ : toute la liste est renumérotée 1.0, 2.0, 3.0… sous le verrou FOR UPDATE déjà acquis, puis le titre est inséré.",
+ fIns:n=>`Insertion n° ${n} : une seule ligne écrite, à la position (pL + pU) / 2.`,
+ occH:'2. Conflit entre deux éditeurs',
+ occP:"Alice et Bob consultent tous deux la version 10 de la playlist et déplacent un titre au même instant.",
+ occNote:`Attente côté client : <code>span = 20·2ᵏ ms</code>, puis une pause de <code>span + U(0,1)·1,5·span</code>, avec cinq tentatives au plus. Fichiers : <code>service/playlist.go</code>, <code>PlaylistDetailScreen.tsx</code>.`,
+ O:[
+  ['','Alice et Bob affichent tous deux la version 10 de la playlist.'],
+  ['',"Alice envoie PATCH move(X, after=Y, version=10) ; au même moment, Bob envoie PATCH move(Z, after=Y, version=10)."],
+  ['ok','Transaction A : SELECT version FROM playlists … FOR UPDATE → elle obtient le verrou.'],
+  ['wa','Transaction B : SELECT … FOR UPDATE → elle se bloque et attend la fin de A.'],
+  ['ok','Transaction A : la version vaut bien 10 ✓ → position calculée, version portée à 11, COMMIT → 200 et diffusion de playlist:updated.'],
+  ['ko','Transaction B : elle obtient enfin le verrou, mais la version vaut 11 et non 10 → ROLLBACK → 409 Conflict.'],
+  ['wa','Bob, tentative k = 0 : attente aléatoire entre 20 et 50 ms, puis rechargement de la playlist (version 11).'],
+  ['ok',"Bob renvoie PATCH move(Z, after=Y, version=11) → 200, version 12. Aucune écriture n'est perdue."],
+  ['',"Au-delà de cinq échecs, l'app recharge la liste et prévient l'utilisateur. Lors du test de charge : 75 conflits sur 1 810 déplacements, tous résolus."]
+ ],
+ geoH:'Licence « temps et lieu » : la formule de Haversine, calculée par le serveur',
+ geoLede:`Un vote n'est accepté que si l'heure du <b>serveur</b> tombe dans la fenêtre prévue et si l'utilisateur se trouve à une distance du lieu inférieure ou égale au rayon. Déplacez le point, ou jouez avec les curseurs : le calcul affiché est exactement celui de <code>event.go</code>.`,
+ radiusLabel:"Rayon de l'événement : ",timeLabel:'Heure du serveur (vote ouvert de 20:00 à 23:00) : ',
+ inWin:' (dans la fenêtre)',outWin:' (hors de la fenêtre)',distance:'distance',apiResp:"réponse de l'API",
+ gTime:'heure serveur',gAccepted:'vote accepté',gPlace:'Soirée @ 42',gScale:'1 case = 80 m',
+ geoNote:`Pourquoi pas la loi des cosinus ? À 50 m de distance, <code>cos(Δ)</code> est si proche de 1 que le calcul perd presque toute sa précision. Haversine travaille sur <code>sin(Δ/2)</code> et évite cet écueil. On préfère <code>atan2</code> à <code>asin</code> pour ne jamais obtenir NaN lorsque l'arrondi fait légèrement dépasser 1 à <code>a</code>. Assimiler la Terre à une sphère plutôt qu'à l'ellipsoïde WGS-84 coûte moins de 0,5 % d'erreur, bien en deçà du bruit du GPS (3 à 15 m).`,
+ secH:"Sécurité : se déconnecter n'est pas réinitialiser son mot de passe",
+ secLede:`Le JWT (HS256) vit 15 minutes et porte un <code>jti</code> ainsi qu'un <code>epoch</code>. Le refresh token change à chaque utilisation et appartient à une famille (<code>family_id</code>). Déclenchez les trois actions et observez quels appareils restent connectés.`,
+ sout:'Déconnecter le téléphone A',sreset:'Réinitialiser le mot de passe',ssteal:'Un voleur rejoue un ancien refresh token',
+ backendDoes:'Ce que fait le backend',thLayer:'Couche',thMech:'Mécanisme',thThreat:'Menace couverte',
+ phA:'Téléphone A',phB:'Téléphone B',phT:'Voleur',stOn:'connecté',stOff:'déconnecté',stNone:'aucun accès',
+ sInit:'users.token_epoch = 1. Deux sessions sont ouvertes : le téléphone A (famille fA) et le téléphone B (famille fB).',
+ sOut1:'Déconnexion de A : son jti (a1) est inscrit dans revoked_access_tokens, et la famille fA est révoquée.',
+ sOut2:"B conserve son JWT : son jti n'est pas révoqué, et son epoch vaut toujours 1.",
+ sReset1:'Réinitialisation du mot de passe : token_epoch passe de 1 à 2, et tous les refresh tokens sont révoqués.',
+ sReset2:'À la requête suivante de B, claims.Epoch (1) diffère de token_epoch (2) → 401. Toutes les sessions sont fermées.',
+ sSteal1:'Le voleur présente un refresh token qui a déjà servi (replaced_by renseigné, revoked_at non nul).',
+ sSteal2:'La réutilisation est détectée → RevokeTokenFamily(fB) : le voleur comme la session légitime de B sont coupés, et une nouvelle connexion est exigée.',
+ SEC:[
+  ['Mots de passe','bcrypt, coût 12 (environ 200 ms par hachage)',"Cassage hors ligne d'une base de données volée"],
+  ['Révocation immédiate','JWT de 15 min portant jti et epoch, vérifiés en base',"Jeton volé encore utilisable après une déconnexion ou un changement de mot de passe"],
+  ['Refresh tokens','Stockés sous forme de hachage SHA-256, rotation à chaque usage, family_id et replaced_by',"Rejeu d'un refresh token dérobé"],
+  ['Verrouillage','Après 5 échecs en 15 min, le compte est bloqué 15 min','Force brute répartie visant un même compte'],
+  ['Limiteurs de débit','20 req/s par IP au global, 10 req/min par IP sur /auth (rafale de 3)','Credential stuffing, aspiration de données, envoi massif de mails'],
+  ['OAuth mobile','PKCE S256, code de remise à usage unique, liste blanche des URL de retour','Interception du schéma musicroom://, redirection ouverte'],
+  ['Anti-énumération','forgot-password répond toujours 202','Découverte des adresses inscrites'],
+  ['Isolation',"L'identifiant de l'utilisateur vient du JWT, jamais du corps de la requête","Lecture ou modification des données d'autrui"],
+  ['Stockage client','SecureStore (Keychain / Keystore) sur mobile',"Vol des jetons sur l'appareil"],
+  ['Audit','Chaque action est consignée : plateforme, modèle, version, IP, statut','Exigence V.6 ; enquête après incident']
+ ],
+ benchH:"Montée en charge : le premier plafond est bcrypt, et c'est voulu",
+ benchLede:`Mesures réalisées avec k6 sur un Ryzen 7 5800H (8 cœurs, 16 threads) doté de 13 Gio de RAM, l'API et PostgreSQL tournant dans Docker sur la même machine. Les limiteurs sont désactivés (<code>RATE_LIMIT_DISABLED=true</code>) afin de mesurer le backend lui-même plutôt que le limiteur. Rapport complet : <code>musicroom-backend/docs/BENCHMARK.md</code>.`,
+ BENCH:[
+  ['1. Connexions','56,3/s',"au pic, de 50 à 200 utilisateurs virtuels · zone confortable : 35,9/s pour un p95 de 513 ms · 0 % d'erreur","Le goulot est le processeur : bcrypt au coût 12 demande environ 200 ms par hachage. Le service étant sans état, il suffit d'ajouter des instances."],
+  ['2. Votes et WebSocket','1 500',"utilisateurs virtuels simultanés · connexion WS p95 98,9 ms · HTTP p95 61,3 ms · 0 % d'erreur","Environ 10 Ko de mémoire par client WebSocket, aucun vote compté deux fois, et de la marge en réserve."],
+  ['3. Édition concurrente','1 810','déplacements, 20 utilisateurs virtuels sur le même titre · 75 conflits 409 · p95 7,9 ms',"Aucun conflit laissé sans résolution, aucune écriture perdue : la version passe de 563 à 2 373."]
+ ],
+ x100H:'Si le trafic était multiplié par 100, dans cet ordre',
+ x100P:`D'abord, répliquer l'API derrière un répartiteur de charge, puisque bcrypt passe à l'échelle de façon linéaire. Ensuite, déplacer <code>RateLimiter</code>, <code>TicketStore</code> et les états OAuth vers <b>Redis</b>. Puis fédérer les hubs WebSocket grâce à <b>Redis Pub/Sub</b> ou NATS. Enfin, placer <b>PgBouncer</b> devant un PostgreSQL dédié, complété de réplicas en lecture.`,
+ bonusH:'Bonus : évalués seulement si la partie obligatoire est irréprochable',
+ B:[
+  ['VI.1 Multiplateforme','s-ok','fait',"La version web est produite par Expo Web, avec des modules .web.ts pour le stockage et l'URL, et une mise en page qui change de forme à 900 px. Sur le web, le glisser-déposer cède la place à des boutons « monter » et « descendre ». La variable CORS_ORIGINS sert à la fois à Echo et au contrôle d'origine des WebSockets."],
+  ['VI.2 IoT (iBeacon simulé)','s-ok','fait, simulé',"GET /events/nearby?lat&lng&radius renvoie les événements publics à venir, triés par distance, avec un indicateur in_vote_zone. L'app interroge cette route toutes les 15 s et prévient l'utilisateur dès qu'un événement entre dans un rayon d'un kilomètre (bannière et vibration ; notification système sur le web). Pour la démo, la position se simule depuis l'onglet EVENTS. L'argument : une balise renseigne sur la proximité, et le GPS fournit la même information sans aucun matériel."],
+  ['VI.3 Gratuit / Premium','s-ok','fait',"Passer Premium ouvre 30 jours d'abonnement, consignés dans subscription_history. Le palier est calculé à la lecture, si bien que l'expiration ne demande aucune tâche planifiée (TestPremiumExpiresWithoutAJob). Sans Premium, inviter un collaborateur éditeur ou modifier la playlist d'un autre renvoie 402 Payment Required."],
+  ['VI.4 Hors ligne','s-ok','fait',"Conformément à l'ADR 0001, tout se joue côté client. Les GET réussis sont mis en cache et servis lorsque le serveur ne répond plus ; la perte de connexion se détecte aux requêtes restées sans réponse et par un ping de /health toutes les 10 s. Ajouter, retirer ou déplacer un titre de playlist reste possible hors ligne grâce à une file persistée, rejouée dans l'ordre au retour du réseau. Le serveur garde le dernier mot, mais c'est l'intention qui est rejouée. Votes, invitations, abonnement et amis exigent une connexion."]
+ ],
+ specH:'Correspondance avec le sujet',
+ specLede:`Chaque ligne renvoie au test de bout en bout qui en apporte la preuve. Une seule commande les lance tous : <code>make e2e</code>.`,
+ thChap:'Chapitre',thContent:'Contenu',thState:'État',thProof:'Preuve',stDone:'fait',stSkip:'omis (autorisé)',
+ SP:[
+  ['V.1 Utilisateur','Inscription confirmée par mail, mot de passe oublié, Google (connexion et liaison), profil à quatre niveaux de visibilité, préférences musicales, amis'],
+  ['V.2.1 Track Vote','Suggestion, vote, file en direct, événements publics ou privés, licences open, invited_only et time_and_location, concurrence'],
+  ['V.2.2 Délégation','Non retenue : le sujet demande deux services sur trois'],
+  ['V.2.3 Playlist Editor','Ajout, réordonnancement et suppression en temps réel, playlists publiques ou privées, licences open et invited_only'],
+  ['V.3 à V.5 Serveur, API, mobile',"Backend source de vérité, API REST en JSON documentée par Swagger, adresse du serveur configurable, lecture des extraits"],
+  ['V.6 Sécurité','Isolation des données, limiteurs, verrouillage, rotation et révocation des jetons, audit, .env exclu du dépôt'],
+  ['V.7 Montée en charge','Scripts k6, matériel décrit, résultats mesurés'],
+  ['V.8 Qualité',"Tests unitaires, d'intégration et de bout en bout ; migrations ; données de démonstration ; aucune dépendance tierce commitée"]
+ ],
+ qaH:'Questions probables du correcteur',
+ qaLede:'Répondez à voix haute avant de déplier la réponse, puis cochez « je sais » : votre progression est conservée dans ce navigateur.',
+ qProg:(k,n)=>`${k} sur ${n} maîtrisées`,known:'je sais',knownOn:'je sais ✓',
+ QA:[
+  ["FOR UPDATE et une colonne version : n'est-ce pas redondant ?","Non, car ils protègent deux fenêtres de temps différentes. La version couvre l'intervalle humain qui sépare l'affichage du geste, réparti sur plusieurs requêtes HTTP : elle empêche un écran périmé d'écraser une modification plus récente. FOR UPDATE, lui, sérialise la transaction elle-même, afin que « lire la version, calculer la position, incrémenter » s'exécute d'un seul tenant, sans faille de type TOCTOU."],
+  ["Que se passe-t-il lorsque les positions en float64 manquent de précision ?","Cela n'arrive jamais. Un float64 dispose de 53 bits de mantisse, soit une cinquantaine de divisions par deux possibles. Or la liste est renumérotée dès que l'écart passe sous 2×10⁻⁶, c'est-à-dire après 19 insertions au même endroit, dans la transaction qui détient déjà le verrou : tout redevient 1.0, 2.0, 3.0…, et le titre est placé à idx + 1,5."],
+  ["Vingt personnes réordonnent la même playlist : perd-on des écritures ? Risque-t-on une boucle infinie ?","Pour chaque version, une seule transaction l'emporte ; les autres reçoivent un 409, rechargent et réessaient, cinq fois au plus, avec un délai exponentiel et aléatoire qui désynchronise les perdants. Lors du test de charge : 1 810 déplacements, et aucune écriture perdue."],
+  ["Pourquoi ne pas tout faire en WebSocket ?","Les écritures en REST profitent de la validation, du JWT, des limiteurs, de codes HTTP explicites (402, 403, 409, 429), de Swagger et de l'audit. Tout refaire dans un protocole WebSocket maison obligerait à dupliquer la sécurité. Le WebSocket ne sert donc qu'à pousser un état déjà validé."],
+  ["Pourquoi un ticket plutôt que le JWT dans l'URL du WebSocket ?","L'API WebSocket des navigateurs ne permet pas d'ajouter un en-tête Authorization, et une URL finit dans les journaux des proxys comme dans l'historique. Le ticket, lui, compte 32 octets aléatoires, vit 30 secondes, et se lit et s'efface en une seule opération : une fois utilisé, il ne vaut plus rien."],
+  ["Déconnexion sur A, ou réinitialisation du mot de passe : qu'advient-il de B ?","La déconnexion de A révoque le jti de A et sa famille de refresh tokens ; B reste connecté. La réinitialisation, elle, incrémente users.token_epoch et révoque tous les refresh tokens : le JWT de B est refusé dès sa requête suivante, car son epoch n'est plus le bon."],
+  ["Comment repérez-vous un refresh token volé ?","Chaque utilisation fait tourner le jeton : l'ancien est marqué révoqué et désigne son successeur (replaced_by). Si quelqu'un présente un jeton déjà révoqué, c'est qu'il existe deux détenteurs ; toute la famille est alors révoquée, et le voleur comme la victime doivent se reconnecter."],
+  ["Pourquoi PKCE pour Google sur mobile ?","Une autre application peut déclarer le même schéma musicroom:// et intercepter la redirection. On ne renvoie donc qu'un code à usage unique ; pour l'échanger, il faut le verifier PKCE resté sur l'appareil, comparé en temps constant au challenge S256."],
+  ["La délégation de contrôle n'a pas été faite : la partie obligatoire est-elle incomplète ?","Non. Le sujet (V.2, page 9) demande de couvrir au moins deux des trois services. Track Vote et Playlist Editor sont traités entièrement : toutes les licences, la concurrence, le temps réel et les tests de bout en bout."],
+  ["Qu'est-ce qui céderait en premier si le trafic était multiplié par 100 ?","Le processeur, sur les connexions : bcrypt au coût 12 sature aux alentours de 56 connexions par seconde. Comme le service est sans état, on ajoute des réplicas. Viennent ensuite les limiteurs et les tickets à déplacer dans Redis, les hubs WebSocket à fédérer par Redis Pub/Sub, puis PgBouncer et des réplicas PostgreSQL."],
+  ["Le client peut mentir sur sa position GPS.","C'est exact, et c'est un risque résiduel assumé. L'heure, en revanche, est toujours celle du serveur. En production, on pourrait ajouter un QR code renouvelé sur place, des balises Bluetooth, ou rejeter les déplacements physiquement impossibles entre deux positions."],
+  ["Pourquoi sqlc plutôt qu'un ORM ?","Le SQL est écrit et relu à la main, puis compilé en Go typé lors du build : aucun plan d'exécution caché, aucun problème N+1, et un accès direct à FOR UPDATE, ON CONFLICT, citext, pg_trgm et aux index partiels, dont dépend toute la gestion de la concurrence."],
+  ["Hors ligne, que se passe-t-il si quelqu'un a modifié la playlist entre-temps ?","Au retour du réseau, la file est rejouée dans l'ordre et le serveur garde le dernier mot, mais c'est l'intention qui est rejouée. Un 409 à l'ajout signifie que le titre est déjà présent, un 404 à la suppression qu'il a déjà disparu : les deux valent succès. Un déplacement périmé est retenté avec la version fraîche. Tout autre refus, un 402 ou un 403 par exemple, est abandonné et signalé dans un bandeau."],
+  ["Où l'IA a-t-elle été utilisée, et que maîtrisez-vous vraiment ?","La réponse est personnelle et doit être préparée (chapitre II du sujet). Chaque choix présenté ici doit pouvoir être expliqué sans support. Un bon entraînement consiste à ouvrir un fichier au hasard et à le commenter à voix haute."]
+ ],
+ demoH:"Déroulé d'une démonstration de dix minutes",
+ DEMO:[
+  "<b>Lancer la stack</b>, puis montrer le healthcheck, Swagger et Adminer.",
+  "<b>Créer un compte</b>, récupérer le lien de confirmation dans MailHog (:8025), et montrer qu'avant la confirmation la connexion répond 403.",
+  "<b>Deux appareils</b> (téléphone et web) sur le même événement : voter, appuyer deux fois, et regarder la file se réordonner en direct.",
+  "<b>Licence temps et lieu</b> : un vote émis hors de la zone reçoit un 403.",
+  "<b>Playlist partagée</b> : déplacer un titre sur les deux écrans au même moment.",
+  "<b>Sécurité</b> : six mauvais mots de passe déclenchent le verrouillage ; dans Adminer, la table <code>audit_logs</code> montre la plateforme, le modèle et la version.",
+  "<b>Bonus</b> : passer Premium (le 402 disparaît), déclencher l'alerte de proximité avec une position simulée, couper le réseau pour montrer le mode hors ligne, puis présenter la version web responsive.",
+  "<b>Tests</b> : <code>make test</code>, <code>make test-integration</code> et <code>make e2e</code> côté backend, <code>npm test</code> côté app."
+ ],
+ CMDL:['Backend, PostgreSQL, MailHog et Adminer','Données de démonstration','Vérification','Client web',"Téléphone : tunnel de l'API, puis Metro",'Tests du backend',"Tests de l'app"],
+ copy:'Copier',copied:'Copié',copyFail:'Sélectionnez le texte',
+ urls:'Swagger : localhost:8080/swagger/index.html · Adminer : localhost:8090 · MailHog : localhost:8025',
+ demoNote:`Compte de démonstration après <code>make seed</code> : <code>alice@musicroom.local</code> (le mot de passe figure dans le README).`,
+ footer:`MusicRoom · dossier de soutenance 42 · contenu tiré de <code>docs/walkthrough.md</code>, <code>docs/TODO.md</code>, <code>docs/adr/</code> et du code source.`
+},
+
+zh:{
+ htmlLang:'zh-Hant-TW',title:'MusicRoom · 專題答辯',
+ nav:['架構','技術選擇','投票','播放清單','地理圍欄','資安','負載測試','加分項目','題目對照','常見提問','展示流程'],
+ h1:'MusicRoom：從請求到畫面',
+ heroLede:'行動 App 就像一支遙控器：它不保存任何狀態，只負責傳達使用者的意圖；真正做決定的是 Go 後端。請選擇一個情境，再跟著標記一步步前進：每一步都會說明由哪個檔案負責，以及這樣設計的理由。',
+ scenAria:'情境',archAria:'系統架構圖',
+ prev:'◀ 上一步',next:'下一步 ▶',play:'自動播放',pause:'暫停',
+ nodeHintT:'請點選任一區塊',nodeHint:'圖中每個區塊都可以點選，會顯示它的角色、相關檔案，以及答辯時可以提出的論點。',
+ kvRole:'角色',kvFiles:'檔案',kvArg:'論點',
+ step:(i,n,t)=>`第 ${i} / ${n} 步 · ${t}`,
+ frBackend:'Go 後端 · :8080',frClients:'用戶端',frData:'資料與外部服務',
+ N:{
+  mobile:['iOS / Android App','Expo · React Native','刻意保持輕薄的用戶端：只負責顯示狀態、傳送使用者的意圖，從不自行做決定。權杖存放在 SecureStore（Keychain / Keystore）。','一套程式碼支援三個平台，後端始終是唯一的事實來源（TestServer_BackendIsTheSourceOfTruth）。'],
+  web:['響應式網頁版','Expo Web · :8081','與行動 App 共用同一份程式碼，只有儲存與網址透過 .web.ts 模組處理；版面在 900 px 切換。','不必多維護一個 App，就完成加分項目 VI.1。'],
+  ngrok:['ngrok 通道','HTTPS → :8080','將本機 API 以 HTTPS 對外公開，讓實體手機也能連線；Metro 則透過 Cloudflare 通道。','伺服器網址可以在登入畫面設定，符合題目 V.5 的要求。'],
+  mw:['Echo 中介層','Recover·BodyLimit·RateLimit·CORS·JWT·Audit','每個請求都會經過這一串處理：每個 IP 每秒 20 次、/auth 每分鐘 10 次的限流，接著驗證 JWT，最後寫入稽核。','所有寫入都走 REST，因此安全機制只需要寫一次。'],
+  rest:['REST','+ Swagger','輕薄的 HTTP handler：解析請求、呼叫 service，再把錯誤轉換成 401、402、403、409 或 429。','每條路由都有文件，並由 TestAPI_EveryRouteIsDocumented 驗證。'],
+  ws:['WS + 票證','30 秒票證','WebSocket 連線以一次性票證驗證，避免把 JWT 放進網址。','瀏覽器無法替 WebSocket 加上 Authorization 標頭，而網址最後一定會出現在各種紀錄裡。'],
+  svc:['Services','商業邏輯','Auth、User、Friend、Event、Playlist、Track、Subscription：交易、權限與授權規則都在這一層。','商業邏輯完全不知道 HTTP 與 WebSocket 的存在，因此可以獨立進行單元測試與整合測試。'],
+  hub:['WS Hub','記憶體中的房間','以 RWMutex 保護的「房間 → 用戶端」對照表；每個用戶端有一個可緩衝 16 則訊息的傳送通道，傳送永不阻塞。','速度慢的手機永遠不會拖累其他人的廣播。當播放清單改為私人時，CloseRoom 會關閉所有連線。'],
+  audit:['稽核 worker','1024 緩衝，關閉時清空','以非同步方式記錄使用者、動作、資源、平台、型號、版本、IP 與狀態。','滿足題目 V.6「記錄每一個操作」的要求，同時不拖慢請求。'],
+  pg:['PostgreSQL 16','sqlc · pgx · migrations','唯一的事實來源。不變條件直接寫成資料庫約束：複合鍵、CHECK、部分索引、citext、pg_trgm。','即使兩個請求同時競爭，資料庫也會拒絕任何不合法的狀態。'],
+  dz:['Deezer API','搜尋 + 30 秒試聽','音樂曲庫。由後端呼叫，並把結果快取在 tracks 資料表。','試聽網址會過期，由 GET /tracks/:id/preview 負責更新。核心工作並不是交給 SDK 完成的。'],
+  ggl:['Google OAuth','PKCE S256','只用於身分識別：登入、綁定與解除綁定帳號。','交換碼只能使用一次，PKCE verifier 以固定時間比對。'],
+  mail:['MailHog / SMTP',':8025','寄送驗證信（24 小時內有效）與重設密碼信（1 小時內有效）。','以密碼註冊的帳號必須經過電子郵件驗證（V.1）。']
+ },
+ S:[
+  ['為歌曲投票',[
+   'App 送出 POST /events/:id/tracks/:trackId/vote，並附上 JWT 與 X-Platform、X-Device-Model、X-App-Version 標頭。',
+   'HTTPS 通道把請求轉送到 8080 埠。',
+   '先套用每個 IP 的限流，再驗證 JWT（jti 未被撤銷、epoch 為最新），最後由稽核把這個操作排入佇列。',
+   'Handler 讀取參數並呼叫 EventService.Vote。',
+   'Service 檢查可見性與授權：使用者是否受邀？伺服器時間是否在投票時段內？Haversine 算出的距離是否在半徑內？',
+   'INSERT INTO votes … ON CONFLICT DO NOTHING：連點兩次也不會多新增任何資料列。',
+   '只有在 RowsAffected() > 0 時，才重新讀取依 vote_count DESC, created_at ASC 排序的佇列。',
+   'Hub 在活動的房間內廣播 queue:updated（RLock、非阻塞傳送）。',
+   '所有用戶端都會收到相同、而且順序一致的佇列。']],
+  ['移動歌曲',[
+   'PATCH move { track_id, after_track_id, version: 10 }：用戶端傳達的是意圖「放在某首歌之後」，而不是索引位置。',
+   '與所有請求相同：JWT、限流、稽核。',
+   'Handler 轉交給 PlaylistService.MoveTrack。',
+   '檢查權限：必須是擁有者，或具 can_edit 權限的協作者；沒有 Premium 則回傳 402。',
+   'BEGIN；SELECT version … FOR UPDATE。若版本已不是 10：ROLLBACK 並回傳 409。',
+   '位置 = (pL + pU) / 2；若間距低於 2e-6 就重新編號，版本改為 11，然後 COMMIT。',
+   '在播放清單的房間內廣播 playlist:updated。',
+   '另一位編輯者收到新的清單；若他正好在拖曳歌曲，會收到 409 並自動重試。']],
+  ['建立即時連線',[
+   'App 帶著 JWT 送出 POST /ws-tickets。',
+   '一般的 JWT 驗證。',
+   'TicketStore.Issue：32 位元組亂數，有效 30 秒，並保留用戶端的裝置資訊。',
+   '收到 { ticket, expires_in: 30 } 後，接著送出 GET /ws/events/:id?ticket=…',
+   'Consume(ticket) 在 mutex 保護下一次完成讀取與刪除：重放同一張票證會失敗。',
+   'Identify：WebSocket 連線也會連同平台與裝置資訊一起被稽核。',
+   'roomGuard（公開、私人或僅限受邀者）通過後，回傳 101 Switching Protocols，並執行 hub.Add(房間, conn)。']],
+  ['Google 登入',[
+   'App 產生 32 位元組的 verifier 與對應的 S256 challenge，接著開啟系統瀏覽器。',
+   '使用者在 Google 完成登入。',
+   '回呼時，後端以 Google 的授權碼完成交換，建立或找到對應的使用者，並簽發一次性的交換碼。',
+   '深層連結 musicroom://… 只帶著這個交換碼。即使惡意 App 攔截到，也沒有 verifier。',
+   'POST /auth/google/exchange：以 subtle.ConstantTimeCompare 驗證 challenge，再簽發 JWT 與 refresh token。',
+   '建立工作階段，並開啟一個新的 refresh token 家族。']],
+  ['註冊',[
+   'POST /auth/register。',
+   '/auth 限流：每個 IP 每分鐘 10 次，突發上限 3 次。',
+   'Handler 轉交給 AuthService.Register。',
+   '以成本 12 的 bcrypt 雜湊密碼（約 200 ms）；電子郵件為 citext 型別，且必須唯一。',
+   '建立尚未驗證的使用者，並產生 24 小時內有效的驗證權杖。',
+   '寄出驗證信；在點擊連結之前，登入一律回傳 403。']],
+  ['搜尋歌曲',[
+   'GET /tracks/search?q=…',
+   'JWT 與限流。',
+   'Handler 轉交給 TrackService.Search。',
+   '曲庫查詢一律由後端發出，絕不由用戶端直接呼叫。',
+   'Deezer 公開 API 回傳歌曲資訊與 30 秒試聽。',
+   '歌曲寫入或更新到 tracks 資料表，作為投票與播放清單共用的本地快取。']]
+ ],
+ choixH:'每個選擇都有被捨棄的替代方案',
+ choixLede:'題目（IV.1、V.3、V.4）要求說明技術選型的理由。答辯時，好的說明包含三個部分：我們選了什麼、捨棄了什麼，以及願意承擔的代價。',
+ whyL:'理由',rejL:'捨棄的方案',costL:'接受的代價',
+ C:[
+  ['Go 與 Echo','後端','一個 goroutine 只佔約 2 KB 堆疊，同時維持 1,500 條 WebSocket 連線毫不費力。編譯出的靜態執行檔可直接放進 Alpine 映像檔，路由與中介層也一目了然。','Node / NestJS、Django','程式碼較冗長：重量級框架內建的功能，需要自己動手寫。'],
+  ['PostgreSQL 與 sqlc','資料','手寫 SQL，再編譯成具型別的 Go 程式碼。可以直接使用 FOR UPDATE、ON CONFLICT、citext、pg_trgm 與部分索引，也不會有 N+1 問題。','ORM（GORM、Prisma）','每一條查詢都得自己寫；換來的是沒有任何隱藏的執行計畫。'],
+  ['以 REST 寫入、以 WebSocket 廣播','即時','所有修改都從同一個入口進來：驗證、JWT、限流、稽核、HTTP 狀態碼與 Swagger 都只需寫一次。','全部改用 WebSocket','一次請求再加一次推播，而非單一訊息；實測延遲差異可以忽略。'],
+  ['一次性 WebSocket 票證','WS 驗證','有效 30 秒、長度 32 位元組，並以原子方式消耗：JWT 永遠不會出現在可能被記錄下來的網址中。','把 JWT 放在查詢字串裡','每次連線多一次 HTTP 往返。'],
+  ['React Native 與 Expo','用戶端','一套 TypeScript 程式碼同時支援 Android、iOS 與網頁（加分項目 VI.1）。App 只是一支遙控器，不含任何商業邏輯。','原生 Kotlin 與 Swift','較難直接存取底層系統，而且必須跟著 Expo SDK 的發布節奏走。'],
+  ['Deezer，經由後端存取','曲庫','免金鑰的公開 API，提供 30 秒試聽。後端居中代理、負責快取，並在簽名網址過期時更新。','Spotify（需要 OAuth 與 Premium 帳號）','只能播放試聽片段，無法播放完整歌曲。'],
+  ['由資料庫保證的不變條件','完整性','資料庫保證的事，任何競態都破壞不了：好友關係以正規形式儲存（user_a < user_b）、同一時間只能有一筆待處理的邀請、以 CHECK 約束時間與地點授權。','只在 Go 程式中檢查','資料庫遷移需要寫得更仔細。'],
+  ['Premium 到期於讀取時計算','訂閱','實際方案在讀取的當下才計算：不需要排程工作，也不會出現時間差。','以 cron 定期降級','每次讀取多一次計算，成本可以忽略。'],
+  ['離線模式只在用戶端實作','ADR 0001','所有請求都經過 api()：讀取快取與待送出的寫入佇列都掛在這裡，不必改動後端，也不必改動任何畫面。','伺服器端同步（CRDT）','離線時只能修改播放清單中的歌曲，而發生衝突時以伺服器為準。']
+ ],
+ voteH:'Music Track Vote：每一票只算一次，各處看到的順序完全一致',
+ voteLede:`<code>votes</code> 資料表以 <code>(event_track_id, user_id)</code> 作為複合主鍵，寫入時使用 <code>INSERT … ON CONFLICT DO NOTHING</code>。只有在 <code>RowsAffected() &gt; 0</code> 時才會透過 WebSocket 廣播，佇列則依 <code>vote_count DESC, created_at ASC</code> 排序。試著對同一位投票者連點兩次：第二票會被直接吸收，不產生任何影響。按右鍵可以收回投票。`,
+ vnext:'主持人：播放下一首',vrace:'競態：同時按兩次「下一首」',reset:'重設',restart:'重來',nextStep:'下一步',
+ serverLog:'伺服器紀錄',
+ voteNote:`檔案：<code>internal/service/event.go</code>、<code>queries/votes.sql</code>。測試：<code>TestVote_ConcurrentVotesAreAllCountedExactlyOnce</code>。「下一首」執行的是 <code>UPDATE … WHERE played_at IS NULL</code>：即使同時按兩次，也只會跳過一首歌。`,
+ vCount:(n,c)=>`${n} 票 · 第 ${c} 首被推薦`,
+ vEmpty:'佇列已空：派對結束了。',
+ vInit:'活動已就緒：已推薦 3 首歌，尚無任何投票。',
+ vDup:(u,t)=>`${u} 再次投給「${t}」：ON CONFLICT DO NOTHING，沒有新增任何資料列，也不廣播。`,
+ vOk:u=>`${u} 投票：INSERT 到 votes，新增 1 筆，並廣播 queue:updated。`,
+ vDel:u=>`${u} 收回投票：DELETE，接著廣播 queue:updated。`,
+ vNext:id=>`主持人：UPDATE event_tracks SET played_at = now() WHERE id = ${id} AND played_at IS NULL → 更新 1 筆，該曲離開佇列。`,
+ vRace1:id=>`第一次按下：played_at IS NULL 成立 → 更新 1 筆，第 ${id} 首標記為已播放。`,
+ vRace2:`第二次按下（同一首）：played_at 已經有值 → 更新 0 筆 → {"played": false}，不會多跳過任何一首。`,
+ plH:'Playlist Editor：鎖、版本號與分數位置',
+ plLede:`兩個不同的問題，需要兩種不同的鎖。<b>樂觀鎖</b>（<code>version</code> 欄位）處理的是兩次請求之間、使用者思考的那段時間；<b>悲觀鎖</b>（<code>SELECT … FOR UPDATE</code>）則確保交易內「讀取版本、計算位置、遞增版本」這三個步驟不可分割。`,
+ fracH:'1. 分數索引',
+ fracP:`在兩首歌之間插入時，只要把位置設為 <code>(pL + pU) / 2</code>，只需更新一筆資料。在同一處重複插入時，間距每次減半，直到低於 <code>2×10⁻⁶</code>，整份清單便會在同一把鎖之下重新編號為 1.0、2.0、3.0……`,
+ gapLabel:'A 與相鄰歌曲的間距',fins:'插入到 A 之後',
+ fInit:'當間距低於 2×10⁻⁶（也就是在同一處插入 19 次之後），就會重新編號。',
+ fRenorm:'間距已低於 2×10⁻⁶：在已經持有的 FOR UPDATE 鎖之下，把整份清單重新編號為 1.0、2.0、3.0……，再插入新歌。',
+ fIns:n=>`第 ${n} 次插入：只寫入一筆資料，位置為 (pL + pU) / 2。`,
+ occH:'2. 兩位編輯者的衝突',
+ occP:'Alice 與 Bob 都看到第 10 版的播放清單，並在同一時間移動歌曲。',
+ occNote:`用戶端退避：<code>span = 20·2ᵏ ms</code>，等待 <code>span + U(0,1)·1.5·span</code>，最多重試 5 次。檔案：<code>service/playlist.go</code>、<code>PlaylistDetailScreen.tsx</code>。`,
+ O:[
+  ['','Alice 與 Bob 都在看第 10 版的播放清單。'],
+  ['','Alice 送出 PATCH move(X, after=Y, version=10)；同一時間，Bob 送出 PATCH move(Z, after=Y, version=10)。'],
+  ['ok','交易 A：SELECT version FROM playlists … FOR UPDATE → 取得鎖。'],
+  ['wa','交易 B：SELECT … FOR UPDATE → 被阻擋，等待 A 結束。'],
+  ['ok','交易 A：版本確實為 10 ✓ → 計算位置，版本改為 11，COMMIT → 回傳 200 並廣播 playlist:updated。'],
+  ['ko','交易 B：終於取得鎖，但版本已是 11 而不是 10 → ROLLBACK → 409 Conflict。'],
+  ['wa','Bob 第 k = 0 次重試：隨機等待 20 到 50 ms，接著重新載入清單（第 11 版）。'],
+  ['ok','Bob 再次送出 PATCH move(Z, after=Y, version=11) → 200，版本變為 12。沒有任何寫入遺失。'],
+  ['','若連續失敗 5 次，App 會重新載入清單並通知使用者。負載測試中，1,810 次移動出現 75 次衝突，全部順利解決。']
+ ],
+ geoH:'「時間與地點」授權：由伺服器計算的 Haversine 公式',
+ geoLede:`只有當<b>伺服器</b>時間落在投票時段內，且使用者與場地的距離不超過半徑時，投票才會被接受。拖曳圓點或調整滑桿：下方顯示的計算方式與 <code>event.go</code> 完全相同。`,
+ radiusLabel:'活動半徑：',timeLabel:'伺服器時間（投票時段 20:00–23:00）：',
+ inWin:'（時段內）',outWin:'（時段外）',distance:'距離',apiResp:'API 回應',
+ gTime:'伺服器時間',gAccepted:'投票成功',gPlace:'42 派對',gScale:'1 格 = 80 m',
+ geoNote:`為什麼不用餘弦定理？距離只有 50 m 時，<code>cos(Δ)</code> 非常接近 1，計算幾乎失去所有精度。Haversine 改用 <code>sin(Δ/2)</code>，避開了這個問題。選擇 <code>atan2</code> 而不是 <code>asin</code>，是為了避免捨入誤差讓 <code>a</code> 略大於 1 而得到 NaN。把地球視為球體而非 WGS-84 橢球體，誤差小於 0.5%，遠低於 GPS 本身的雜訊（3 到 15 m）。`,
+ secH:'資安：登出不等於重設密碼',
+ secLede:`JWT（HS256）有效 15 分鐘，帶有 <code>jti</code> 與 <code>epoch</code>。Refresh token 每次使用都會輪替，並歸屬於同一個家族（<code>family_id</code>）。試試以下三個操作，觀察哪些裝置仍保持登入。`,
+ sout:'登出手機 A',sreset:'重設密碼',ssteal:'竊賊重放舊的 refresh token',
+ backendDoes:'後端做了什麼',thLayer:'層面',thMech:'機制',thThreat:'防範的威脅',
+ phA:'手機 A',phB:'手機 B',phT:'竊賊',stOn:'已登入',stOff:'已登出',stNone:'無法存取',
+ sInit:'users.token_epoch = 1。目前有兩個工作階段：手機 A（家族 fA）與手機 B（家族 fB）。',
+ sOut1:'登出 A：將它的 jti（a1）寫入 revoked_access_tokens，並撤銷家族 fA。',
+ sOut2:'B 仍保有 JWT：它的 jti 沒有被撤銷，epoch 也仍然是 1。',
+ sReset1:'重設密碼：token_epoch 從 1 變成 2，並撤銷所有 refresh token。',
+ sReset2:'B 的下一個請求中，claims.Epoch (1) 與 token_epoch (2) 不同 → 401。所有工作階段都被登出。',
+ sSteal1:'竊賊送出一個已經用過的 refresh token（replaced_by 已填入、revoked_at 不為空）。',
+ sSteal2:'偵測到重複使用 → RevokeTokenFamily(fB)：竊賊與 B 的合法工作階段同時被中斷，必須重新登入。',
+ SEC:[
+  ['密碼','bcrypt，成本 12（每次雜湊約 200 ms）','資料庫外洩後的離線破解'],
+  ['即時撤銷','15 分鐘有效的 JWT，帶有 jti 與 epoch，並在資料庫中驗證','登出或改密碼之後，被竊的權杖仍可使用'],
+  ['Refresh token','以 SHA-256 雜湊儲存，每次使用即輪替，並記錄 family_id 與 replaced_by','重放被竊的 refresh token'],
+  ['帳號鎖定','15 分鐘內失敗 5 次，帳號鎖定 15 分鐘','針對單一帳號的分散式暴力破解'],
+  ['流量限制','全域每個 IP 20 req/s，/auth 每個 IP 10 req/min（突發上限 3）','撞庫攻擊、資料爬取、大量寄信'],
+  ['行動版 OAuth','PKCE S256、一次性交換碼、回呼網址白名單','攔截 musicroom:// 協定、開放式重新導向'],
+  ['防止帳號列舉','forgot-password 一律回傳 202','探測哪些電子郵件已經註冊'],
+  ['資料隔離','使用者 ID 取自 JWT，絕不取自請求內容','讀取或修改他人的資料'],
+  ['用戶端儲存','行動裝置使用 SecureStore（Keychain / Keystore）','從裝置上竊取權杖'],
+  ['稽核','每個操作都記錄平台、型號、版本、IP 與狀態','題目 V.6 的要求；事故發生後的調查']
+ ],
+ benchH:'負載測試：第一個瓶頸是 bcrypt，而這是刻意的',
+ benchLede:`使用 k6 在 Ryzen 7 5800H（8 核心 16 執行緒）、13 GiB 記憶體的機器上測試，API 與 PostgreSQL 都在同一台機器的 Docker 中執行。測試時關閉了流量限制（<code>RATE_LIMIT_DISABLED=true</code>），以量測後端本身，而不是限流器。完整報告：<code>musicroom-backend/docs/BENCHMARK.md</code>。`,
+ BENCH:[
+  ['1. 登入','56.3/s','峰值，50 → 200 個虛擬使用者 · 舒適區間：35.9/s，p95 為 513 ms · 錯誤率 0%','瓶頸在 CPU：成本 12 的 bcrypt 每次雜湊約需 200 ms。服務本身無狀態，增加實例即可水平擴充。'],
+  ['2. 投票與 WebSocket','1,500','個同時在線的虛擬使用者 · WS 連線 p95 98.9 ms · HTTP p95 61.3 ms · 錯誤率 0%','每個 WebSocket 用戶端約佔 10 KB 記憶體，沒有任何重複計票，而且仍有餘裕。'],
+  ['3. 同時編輯','1,810','次移動，20 個虛擬使用者搶同一首歌 · 75 次 409 衝突 · p95 7.9 ms','沒有任何未解決的衝突，也沒有遺失的寫入：版本從 563 增加到 2,373。']
+ ],
+ x100H:'如果流量成長 100 倍，依序這樣做',
+ x100P:`首先，在負載平衡器後方部署多個 API 實例，因為 bcrypt 可以線性擴充。接著，把 <code>RateLimiter</code>、<code>TicketStore</code> 與 OAuth 狀態移到 <b>Redis</b>。然後透過 <b>Redis Pub/Sub</b> 或 NATS 串連各個 WebSocket hub。最後，在專用的 PostgreSQL 前加上 <b>PgBouncer</b>，並增設唯讀副本。`,
+ bonusH:'加分項目：只有在必做部分完美無缺時才會評分',
+ B:[
+  ['VI.1 跨平台','s-ok','完成','網頁版由 Expo Web 產生，儲存與網址透過 .web.ts 模組處理，版面在 900 px 切換。在網頁上，以「上移／下移」按鈕取代拖放。CORS_ORIGINS 同時供 Echo 與 WebSocket 的來源檢查使用。'],
+  ['VI.2 物聯網（模擬 iBeacon）','s-ok','完成（模擬）','GET /events/nearby?lat&lng&radius 會回傳即將舉行的公開活動，依距離排序，並附上 in_vote_zone 標記。App 每 15 秒查詢一次，一旦有活動進入 1 公里範圍就通知使用者（橫幅加震動；網頁版則使用系統通知）。示範時可以在 EVENTS 分頁模擬位置。論點：beacon 提供的是「接近程度」，而 GPS 不需要任何硬體就能提供相同的資訊。'],
+  ['VI.3 免費／Premium','s-ok','完成','升級 Premium 可獲得 30 天訂閱，並記錄在 subscription_history。方案在讀取時才計算，因此到期不需要任何排程工作（TestPremiumExpiresWithoutAJob）。沒有 Premium 卻邀請協作者編輯，或修改他人的播放清單，會回傳 402 Payment Required。'],
+  ['VI.4 離線模式','s-ok','完成','依照 ADR 0001，一切都在用戶端完成。成功的 GET 會被快取，在伺服器沒有回應時提供；斷線則透過未獲回應的請求，以及每 10 秒一次的 /health 偵測來判斷。離線時仍可新增、刪除或移動播放清單中的歌曲：這些操作會存入持久化佇列，恢復連線後依序重送。伺服器擁有最終決定權，但重送的是使用者的意圖。投票、邀請、訂閱與好友功能仍需要連線。']
+ ],
+ specH:'與題目的對照',
+ specLede:`每一列都對應一個能證明它的端對端測試。一個指令就能全部執行：<code>make e2e</code>。`,
+ thChap:'章節',thContent:'內容',thState:'狀態',thProof:'證明',stDone:'完成',stSkip:'未做（符合規定）',
+ SP:[
+  ['V.1 使用者','註冊並以電子郵件驗證、忘記密碼、Google（登入與綁定）、四種可見度的個人檔案、音樂偏好、好友'],
+  ['V.2.1 Track Vote','推薦歌曲、投票、即時佇列、公開或私人活動、open／invited_only／time_and_location 授權、並行處理'],
+  ['V.2.2 控制權委派','未實作：題目只要求三項服務中的兩項'],
+  ['V.2.3 Playlist Editor','即時新增、排序與刪除，公開或私人清單，open 與 invited_only 授權'],
+  ['V.3–V.5 伺服器、API、行動端','後端為唯一事實來源、以 Swagger 記錄的 JSON REST API、可設定的伺服器網址、試聽播放'],
+  ['V.6 資安','資料隔離、限流、帳號鎖定、權杖輪替與撤銷、稽核、.env 不納入版本控制'],
+  ['V.7 負載測試','k6 腳本、硬體說明、實測結果'],
+  ['V.8 品質','單元、整合與端對端測試；資料庫遷移；示範資料；沒有提交任何第三方相依套件']
+ ],
+ qaH:'評審可能會問的問題',
+ qaLede:'先大聲回答，再展開看答案；答得出來就勾選「我會了」，進度會保存在這個瀏覽器中。',
+ qProg:(k,n)=>`已掌握 ${k} / ${n}`,known:'我會了',knownOn:'我會了 ✓',
+ QA:[
+  ['同時使用 FOR UPDATE 與 version 欄位，不是重複了嗎？','不是，因為它們保護的是兩段不同的時間。version 處理的是從畫面顯示到使用者操作之間、橫跨多個 HTTP 請求的「人的時間」，避免過時的畫面覆蓋較新的修改。FOR UPDATE 則讓交易本身序列化，使「讀取版本、計算位置、遞增版本」一氣呵成，不會出現 TOCTOU 漏洞。'],
+  ['float64 的位置精度用完時會怎樣？','永遠不會發生。float64 有 53 位元的尾數，大約可以對半切 50 次。而只要間距低於 2×10⁻⁶（約在同一處插入 19 次之後），就會在已持有鎖的交易中重新編號為 1.0、2.0、3.0……，新歌則放在 idx + 1.5。'],
+  ['20 個人同時重新排序同一份清單：會遺失寫入嗎？會陷入無限重試嗎？','每個版本只會有一筆交易成功，其他交易收到 409 後重新載入並重試，最多 5 次，搭配隨機的指數退避，讓失敗者彼此錯開。負載測試結果：1,810 次移動，零寫入遺失。'],
+  ['為什麼不全部用 WebSocket？','以 REST 寫入，就能沿用驗證、JWT、限流、語意明確的 HTTP 狀態碼（402、403、409、429）、Swagger 與稽核。若要在自製的 WebSocket 協定裡重做一遍，等於把安全機制複製一份。因此 WebSocket 只負責推送已經驗證過的狀態。'],
+  ['為什麼用票證，而不是把 JWT 放在 WebSocket 的網址裡？','瀏覽器的 WebSocket API 無法加上 Authorization 標頭，而網址會出現在代理伺服器的紀錄與瀏覽歷史中。票證是 32 位元組的亂數，只存活 30 秒，讀取與刪除在同一個操作中完成：用過一次就失效。'],
+  ['在 A 登出，或重設密碼：B 分別會怎樣？','A 登出只會撤銷 A 的 jti 與它的 refresh token 家族，B 仍保持登入。重設密碼則會遞增 users.token_epoch 並撤銷所有 refresh token：B 的下一個請求就會因為 epoch 不符而被拒絕。'],
+  ['如何發現 refresh token 被盜用？','每次使用都會輪替權杖：舊的被標記為已撤銷，並以 replaced_by 指向新的。若有人送出已撤銷的權杖，代表同時存在兩個持有者，於是整個家族都會被撤銷，竊賊與受害者都必須重新登入。'],
+  ['為什麼行動版的 Google 登入要用 PKCE？','其他 App 也可以註冊同樣的 musicroom:// 協定，並攔截重新導向。因此我們只回傳一次性的交換碼；要兌換它，必須持有留在裝置上的 PKCE verifier，並以固定時間與 S256 challenge 比對。'],
+  ['沒有做控制權委派，必做部分是不是不完整？','不是。題目（V.2，第 9 頁）要求至少完成三項服務中的兩項。Track Vote 與 Playlist Editor 都已完整實作：所有授權類型、並行處理、即時更新與端對端測試。'],
+  ['如果流量成長 100 倍，最先撐不住的是什麼？','登入時的 CPU：成本 12 的 bcrypt 大約在每秒 56 次登入時飽和。服務本身無狀態，所以增加副本即可。接下來是把限流與票證移到 Redis、用 Redis Pub/Sub 串連 WebSocket hub，再加上 PgBouncer 與 PostgreSQL 副本。'],
+  ['用戶端可以謊報 GPS 位置。','沒錯，這是我們接受的剩餘風險。不過時間一律以伺服器為準。正式上線時，可以加上在現場輪替的 QR code、藍牙 beacon，或拒絕兩次定位之間物理上不可能的移動。'],
+  ['為什麼用 sqlc，而不是 ORM？','SQL 由人工撰寫與審閱，在建置時編譯成具型別的 Go 程式碼：沒有隱藏的執行計畫、沒有 N+1 問題，並能直接使用 FOR UPDATE、ON CONFLICT、citext、pg_trgm 與部分索引，而整個並行控制正是仰賴這些功能。'],
+  ['離線期間如果有人修改了播放清單，會怎樣？','恢復連線後，佇列會依序重送，最終以伺服器為準，但重送的是使用者的意圖：新增時收到 409，代表歌曲已在清單中；刪除時收到 404，代表它早已被移除，兩者都視為成功。過期的移動會以最新版本重試。其他拒絕（例如 402 或 403）則會放棄，並以橫幅提示使用者。'],
+  ['哪些地方使用了 AI？你真正掌握的又是哪些？','這題需要自己準備答案（題目第 II 章）。本頁的每一個選擇，都應該能在不看資料的情況下說明清楚。很好的練習方式是：隨機打開一個檔案，大聲解說它。']
+ ],
+ demoH:'十分鐘展示流程',
+ DEMO:[
+  '<b>啟動整套服務</b>，展示 healthcheck、Swagger 與 Adminer。',
+  '<b>註冊新帳號</b>，在 MailHog（:8025）取得驗證連結，並展示驗證之前登入會回傳 403。',
+  '<b>兩台裝置</b>（手機與網頁）加入同一個活動：投票、連點兩次，觀察佇列即時重新排序。',
+  '<b>時間與地點授權</b>：在範圍外投票會收到 403。',
+  '<b>共享播放清單</b>：在兩個畫面上同時移動同一首歌。',
+  '<b>資安</b>：輸入 6 次錯誤密碼觸發帳號鎖定；在 Adminer 的 <code>audit_logs</code> 資料表中查看平台、型號與版本。',
+  '<b>加分項目</b>：升級 Premium（402 隨之消失）、以模擬位置觸發鄰近通知、中斷網路展示離線模式，最後展示響應式網頁版。',
+  '<b>測試</b>：後端執行 <code>make test</code>、<code>make test-integration</code> 與 <code>make e2e</code>，App 端執行 <code>npm test</code>。'
+ ],
+ CMDL:['後端、PostgreSQL、MailHog 與 Adminer','示範資料','檢查服務','網頁用戶端','手機：先開 API 通道，再啟動 Metro','後端測試','App 測試'],
+ copy:'複製',copied:'已複製',copyFail:'請手動選取文字',
+ urls:'Swagger：localhost:8080/swagger/index.html · Adminer：localhost:8090 · MailHog：localhost:8025',
+ demoNote:`執行 <code>make seed</code> 之後的示範帳號：<code>alice@musicroom.local</code>（密碼寫在 README 中）。`,
+ footer:`MusicRoom · 42 專題答辯資料 · 內容取自 <code>docs/walkthrough.md</code>、<code>docs/TODO.md</code>、<code>docs/adr/</code> 以及原始碼。`
+}
+};
+
+/* ======================================================================
+   DONNÉES NEUTRES
+   ====================================================================== */
+const NAV_IDS=['archi','choix','vote','playlist','geo','secu','bench','bonus','sujet','qa','demo'];
+const NP={
+ mobile:{x:20,y:80,w:150,h:58,f:'musicroom-app/src/api/client.ts, context/AuthContext.tsx'},
+ web:{x:20,y:240,w:150,h:58,f:'storage/tokenStore.web.ts, theme/useResponsive.ts'},
+ ngrok:{x:210,y:80,w:140,h:58,f:'scripts/start-ngrok.sh, scripts/start-cf-tunnel.sh'},
+ mw:{x:400,y:36,w:240,h:56,f:'internal/api/router.go, internal/api/middleware/'},
+ rest:{x:400,y:118,w:112,h:56,f:'internal/api/handlers/*.go, docs/swagger.json'},
+ ws:{x:528,y:118,w:112,h:56,f:'handlers/ws.go, internal/auth/ticket.go'},
+ svc:{x:400,y:196,w:112,h:60,f:'internal/service/*.go'},
+ hub:{x:528,y:196,w:112,h:60,f:'internal/hub/hub.go'},
+ audit:{x:400,y:290,w:240,h:46,f:'middleware/audit.go, internal/audit/recorder.go'},
+ pg:{x:700,y:36,w:180,h:64,f:'schema.sql, queries/*.sql, migrations/000001…000010'},
+ dz:{x:700,y:124,w:180,h:52,f:'internal/deezer/client.go, service/track.go'},
+ ggl:{x:700,y:196,w:180,h:52,f:'handlers/googleflow.go, internal/auth/google.go'},
+ mail:{x:700,y:268,w:180,h:52,f:'internal/mail/mail.go'}
+};
+const E=[['mobile','ngrok'],['ngrok','mw'],['web','mw'],['mw','rest'],['mw','ws'],['rest','svc'],['ws','hub'],['svc','hub'],['svc','pg'],['svc','dz'],['svc','ggl'],['svc','mail'],['mw','audit'],['audit','pg'],['hub','web'],['hub','mobile'],['mobile','ggl']];
+const SS=[
+ [['mobile','api/events.ts'],['ngrok',''],['mw','router.go, middleware/'],['rest','handlers/events.go'],['svc','service/event.go'],['pg','queries/votes.sql'],['svc','service/event.go'],['hub','hub/hub.go'],['web','ws/useWebSocket.ts']],
+ [['web','api/playlists.ts'],['mw',''],['rest','handlers/playlists.go'],['svc','service/playlist.go'],['pg','service/playlist.go'],['pg','placeTrack()'],['hub','hub/hub.go'],['mobile','PlaylistDetailScreen.tsx']],
+ [['mobile','ws/useWebSocket.ts'],['mw',''],['rest','auth/ticket.go'],['mobile',''],['ws','handlers/ws.go'],['audit','middleware/audit.go'],['hub','hub/hub.go']],
+ [['mobile','context/AuthContext.tsx'],['ggl',''],['rest','handlers/googleflow.go'],['mobile',''],['svc','service/auth.go'],['pg','']],
+ [['web','screens/auth/RegisterScreen.tsx'],['mw','router.go'],['rest',''],['svc','auth/password.go'],['pg',''],['mail','mail/mail.go']],
+ [['web','api/tracks.ts'],['mw',''],['rest',''],['svc','service/track.go'],['dz','deezer/client.go'],['pg','']]
+];
+const SPF=[['s-ok','e2e/user_test.go'],['s-ok','e2e/vote_test.go'],['s-na','TestServices_TwoOfThreeAreServed'],['s-ok','e2e/playlist_test.go'],['s-ok','e2e/api_test.go'],['s-ok','e2e/security_test.go'],['s-ok','docs/BENCHMARK.md, e2e/rampup_test.go'],['s-ok','e2e/repo_test.go']];
+const CMD=['cd musicroom-backend && make docker-up','cd musicroom-backend && make seed','curl http://localhost:8080/health','cd musicroom-app && npm install && npm run web','cd musicroom-backend && ./scripts/start-ngrok.sh\ncd musicroom-app && ./scripts/start-cf-tunnel.sh','cd musicroom-backend && make test && make test-integration && make e2e','cd musicroom-app && npm test'];
+
+let L,D;
+const ctr=id=>{const n=NP[id];return[n.x+n.w/2,n.y+n.h/2]};
+
+/* ---------- ARCHITECTURE ---------- */
+const svg=$('#arch');let tok,sc=0,si=0,timer=null;
+function buildArch(){
+ let h=`<rect class="frame" x="388" y="8" width="264" height="342" rx="10"/><text class="flabel" x="398" y="28">${esc(D.frBackend)}</text>`;
+ h+=`<text class="flabel" x="20" y="60">${esc(D.frClients)}</text><text class="flabel" x="700" y="24">${esc(D.frData)}</text>`;
+ h+=E.map(([a,b])=>{const[x1,y1]=ctr(a),[x2,y2]=ctr(b);const mx=(x1+x2)/2;return`<path class="edge" data-e="${a}-${b}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/>`}).join('');
+ h+=Object.entries(NP).map(([id,n])=>{const[t,s]=D.N[id];return`<g class="node" data-n="${id}" tabindex="0" role="button" aria-label="${esc(t)}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="7"/><text x="${n.x+10}" y="${n.y+23}">${esc(t)}</text><text class="sub" x="${n.x+10}" y="${n.y+42}">${esc(s.length>32?s.slice(0,31)+'…':s)}</text></g>`}).join('');
+ h+=`<circle id="tok" r="9" cx="95" cy="109"/>`;
+ svg.innerHTML=h;svg.setAttribute('aria-label',D.archAria);tok=$('#tok');
+ $('#scen').setAttribute('aria-label',D.scenAria);
+ $('#scen').innerHTML=D.S.map((s,i)=>`<button class="btn sm" role="tab" data-s="${i}">${esc(s[0])}</button>`).join('');
+}
+function showNode(id){
+ const[t,,role,arg]=D.N[id];
+ document.querySelectorAll('.node').forEach(g=>g.classList.toggle('sel',g.dataset.n===id));
+ $('#nodetitle').textContent=t;
+ $('#nodekv').innerHTML=`<b>${D.kvRole}</b><span>${esc(role)}</span><b>${D.kvFiles}</b><span class="mono" style="font-size:13px">${esc(NP[id].f)}</span><b>${D.kvArg}</b><span>${esc(arg)}</span>`;
+}
+function render(){
+ const sp=SS[sc],st=sp[si],txt=D.S[sc][1][si];
+ document.querySelectorAll('#scen .btn').forEach(b=>{const on=+b.dataset.s===sc;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
+ const seen=new Set(sp.slice(0,si+1).map(x=>x[0]));
+ document.querySelectorAll('.node').forEach(g=>{g.classList.toggle('hit',seen.has(g.dataset.n));g.classList.toggle('cur',g.dataset.n===st[0])});
+ const pairs=new Set();for(let i=1;i<=si;i++){pairs.add(sp[i-1][0]+'-'+sp[i][0]);pairs.add(sp[i][0]+'-'+sp[i-1][0])}
+ document.querySelectorAll('.edge').forEach(p=>p.classList.toggle('hit',pairs.has(p.dataset.e)));
+ const[x,y]=ctr(st[0]);tok.setAttribute('cx',x+NP[st[0]].w/2-12);tok.setAttribute('cy',y-NP[st[0]].h/2+12);
+ $('#stepno').textContent=D.step(si+1,sp.length,D.N[st[0]][0]);
+ $('#steptxt').textContent=txt;
+ $('#stepfile').textContent=st[1]?'→ '+st[1]:'';
+ showNode(st[0]);
+}
+function stop(){clearInterval(timer);timer=null;$('#play').textContent=D.play}
+$('#scen').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;sc=+b.dataset.s;si=0;stop();render()});
+$('#next').onclick=()=>{stop();si=Math.min(si+1,SS[sc].length-1);render()};
+$('#prev').onclick=()=>{stop();si=Math.max(si-1,0);render()};
+$('#play').onclick=()=>{if(timer){stop();return}if(si===SS[sc].length-1)si=0;render();$('#play').textContent=D.pause;timer=setInterval(()=>{if(si>=SS[sc].length-1){stop();return}si++;render()},2600)};
+svg.addEventListener('click',e=>{const g=e.target.closest('.node');if(g){stop();showNode(g.dataset.n)}});
+svg.addEventListener('keydown',e=>{const g=e.target.closest('.node');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();showNode(g.dataset.n)}});
+
+/* ---------- VOTE ---------- */
+const users=['Alice','Bob','Chloé','Dan'];
+let tracks;const vlog=$('#vlog');
+function log(el,cls,msg){const d=document.createElement('div');d.className=cls;d.textContent=msg;el.appendChild(d);el.scrollTop=el.scrollHeight}
+function vinit(){tracks=[{id:1,t:'Daft Punk · One More Time',c:1,v:new Set()},{id:2,t:'Justice · D.A.N.C.E.',c:2,v:new Set()},{id:3,t:"Air · La femme d'argent",c:3,v:new Set()}];vlog.innerHTML='';log(vlog,'ok',D.vInit);vrender()}
+function vsorted(){return tracks.filter(t=>!t.p).sort((a,b)=>b.v.size-a.v.size||a.c-b.c)}
+function vrender(){
+ const q=vsorted(),max=Math.max(1,...q.map(t=>t.v.size));
+ $('#queue').innerHTML=q.length?q.map((t,i)=>`<div class="vrow${i===0?' top':''}"><div class="rk">${i+1}</div><div><div style="font-weight:600">${esc(t.t)}</div><div class="bar"><i style="width:${t.v.size/max*100}%"></i></div><div style="font-size:12px;color:var(--dim);margin-top:3px" class="mono">${esc(D.vCount(t.v.size,t.c))}</div></div><div class="voters">${users.map(u=>`<button class="vb${t.v.has(u)?' on':''}" data-t="${t.id}" data-u="${u}" aria-pressed="${t.v.has(u)}" title="${u}">${u[0]}</button>`).join('')}</div></div>`).join(''):`<p class="card">${esc(D.vEmpty)}</p>`;
+}
+$('#queue').addEventListener('click',e=>{const b=e.target.closest('.vb');if(!b)return;const t=tracks.find(x=>x.id==b.dataset.t),u=b.dataset.u;
+ if(e.detail>1||t.v.has(u)){log(vlog,'wa',D.vDup(u,t.t.split(' · ')[1]));return}
+ t.v.add(u);log(vlog,'ok',D.vOk(u));vrender()});
+$('#queue').addEventListener('contextmenu',e=>{const b=e.target.closest('.vb');if(!b)return;e.preventDefault();const t=tracks.find(x=>x.id==b.dataset.t);if(t.v.delete(b.dataset.u)){log(vlog,'ok',D.vDel(b.dataset.u));vrender()}});
+$('#vnext').onclick=()=>{const q=vsorted();if(!q.length)return;q[0].p=1;log(vlog,'ok',D.vNext(q[0].id));vrender()};
+$('#vrace').onclick=()=>{const q=vsorted();if(!q.length)return;q[0].p=1;log(vlog,'ok',D.vRace1(q[0].id));log(vlog,'wa',D.vRace2);vrender()};
+$('#vreset').onclick=()=>vinit();
+
+/* ---------- FRACTIONAL ---------- */
+let F,ins=0;
+const sup=n=>String(n).split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)]||'⁻').join('');
+function finit(){F=[{n:'A',p:1},{n:'B',p:2},{n:'C',p:3}];ins=0;$('#fmsg').textContent=D.fInit;frender(-1)}
+function frender(newIdx){
+ const gap=F[1].p-F[0].p,k=Math.round(-Math.log2(gap));
+ $('#fgapexp').textContent=gap>=1?'1':'2'+sup('-'+k);
+ const w=Math.max(2,100-k/19*100);const m=$('#fmeter');m.style.width=w+'%';m.style.background=k>=17?'var(--warn)':'var(--acc)';
+ $('#flist').innerHTML=F.map((t,i)=>`<div class="pos${i===newIdx?' new':''}"><span>${String(i+1).padStart(2,'0')}</span><span>${esc(t.n)}</span><span class="v">${t.p.toPrecision(12).replace(/\.?0+$/,'')}</span></div>`).join('');
+}
+function finsert(){
+ let L=F[0].p,U=F[1].p,renorm=false;
+ if(U-L<2e-6){F.forEach((t,i)=>t.p=i+1);L=F[0].p;U=F[1].p;renorm=true}
+ ins++;F.splice(1,0,{n:'T'+ins,p:(L+U)/2});
+ const m=$('#fmsg');m.innerHTML=renorm?`<span class="wa">${esc(D.fRenorm)}</span>`:esc(D.fIns(ins));
+ return renorm;
+}
+$('#fins').onclick=()=>{finsert();frender(1)};
+$('#fins10').onclick=()=>{for(let i=0;i<10;i++){if(finsert())break}frender(1)};
+$('#freset').onclick=()=>finit();
+
+/* ---------- OCC ---------- */
+let oi=0;
+function oinit(){oi=0;$('#occlog').innerHTML='';ostep()}
+function ostep(){if(oi>=D.O.length)return;log($('#occlog'),D.O[oi][0],D.O[oi][1]);oi++;$('#occstep').disabled=oi>=D.O.length}
+$('#occstep').onclick=ostep;$('#occreset').onclick=oinit;
+
+/* ---------- GEO ---------- */
+const EV={lat:48.8966,lng:2.3185};let me={x:260,y:150};
+const SCALE=2; // mètres par unité svg (400 unités = 800 m)
+function hav(a,b){const R=6371000,r=Math.PI/180,dp=(b.lat-a.lat)*r,dl=(b.lng-a.lng)*r;const h=Math.sin(dp/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dl/2)**2;return{h,d:2*R*Math.atan2(Math.sqrt(h),Math.sqrt(1-h))}}
+function toLL(p){const dy=(200-p.y)*SCALE,dx=(p.x-200)*SCALE;return{lat:EV.lat+dy/111320,lng:EV.lng+dx/(111320*Math.cos(EV.lat*Math.PI/180))}}
+const fmtT=v=>{const h=Math.floor(v)%24,m=Math.round((v%1)*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')};
+function grender(){
+ const R=+$('#grad').value,t=+$('#gtime').value,u=toLL(me),{h,d}=hav(EV,u);
+ const inZ=d<=R,inT=t>=20&&t<=23,ok=inZ&&inT;
+ $('#gradv').textContent=R+' m';$('#gtimev').textContent=fmtT(t)+(inT?D.inWin:D.outWin);
+ $('#gdist').textContent=Math.round(d)+' m';
+ const r=$('#gres');r.textContent=ok?'200':'403';r.className='big'+(ok?'':' ko');
+ $('#gcalc').textContent=`φ1=${EV.lat.toFixed(5)} λ1=${EV.lng.toFixed(5)}\nφ2=${u.lat.toFixed(5)} λ2=${u.lng.toFixed(5)}\na = sin²(Δφ/2) + cos φ1·cos φ2·sin²(Δλ/2) = ${h.toExponential(3)}\nd = 2R·atan2(√a, √(1−a)) = ${d.toFixed(1)} m   (R = 6 371 000 m)\n${inT?'✓':'✗'} ${D.gTime} ∈ [20:00, 23:00]   ${inZ?'✓':'✗'} d ≤ ${R} m  →  ${ok?D.gAccepted:'403 Forbidden'}`;
+ const rr=R/SCALE;
+ $('#geosvg').innerHTML=`<defs><pattern id="gp" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="var(--line)" stroke-width="1"/></pattern></defs><rect width="400" height="400" fill="url(#gp)"/>
+ <circle cx="200" cy="200" r="${rr}" fill="var(--accsoft)" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5"/>
+ <line x1="200" y1="200" x2="${me.x}" y2="${me.y}" stroke="var(--dim)" stroke-width="1.5" stroke-dasharray="3 4"/>
+ <rect x="191" y="191" width="18" height="18" rx="3" fill="var(--acc)"/><text x="214" y="196" style="font:13px Inter,var(--cjk);fill:var(--ink);paint-order:stroke;stroke:var(--surf);stroke-width:4px">${esc(D.gPlace)}</text>
+ <circle cx="${me.x}" cy="${me.y}" r="13" fill="${ok?'var(--acc)':'var(--bad)'}" stroke="var(--surf)" stroke-width="3" style="cursor:grab"/>
+ <text x="12" y="390" style="font:12px 'IBM Plex Mono',var(--cjk);fill:var(--dim)">${esc(D.gScale)}</text>`;
+}
+const gs=$('#geosvg');let drag=false;
+function gmove(e){const b=gs.getBoundingClientRect();me={x:Math.max(8,Math.min(392,(e.clientX-b.left)/b.width*400)),y:Math.max(8,Math.min(392,(e.clientY-b.top)/b.height*400))};grender()}
+gs.addEventListener('pointerdown',e=>{drag=true;gs.setPointerCapture(e.pointerId);gmove(e)});
+gs.addEventListener('pointermove',e=>{if(drag)gmove(e)});
+gs.addEventListener('pointerup',()=>drag=false);
+$('#grad').oninput=grender;$('#gtime').oninput=grender;
+
+/* ---------- SECURITE ---------- */
+let P;const slog=$('#slog');
+function sinit(){P={A:true,B:true,T:false};slog.innerHTML='';log(slog,'',D.sInit);srender()}
+function srender(){
+ const ph=[['A',D.phA,P.A],['B',D.phB,P.B],['T',D.phT,P.T]];
+ $('#phones').innerHTML=ph.map(([k,n,on])=>`<div class="phone ${on?'on':'off'}${k==='T'?' thief':''}"><div style="font-weight:600">${esc(n)}</div><div class="st">${esc(on?D.stOn:(k==='T'?D.stNone:D.stOff))}</div></div>`).join('');
+}
+$('#sout').onclick=()=>{if(!P.A)return;P.A=false;log(slog,'ok',D.sOut1);log(slog,'ok',D.sOut2);srender()};
+$('#sreset').onclick=()=>{P.A=false;P.B=false;log(slog,'wa',D.sReset1);log(slog,'ko',D.sReset2);srender()};
+$('#ssteal').onclick=()=>{log(slog,'wa',D.sSteal1);log(slog,'ko',D.sSteal2);P.B=false;P.T=false;srender()};
+$('#sinit').onclick=()=>sinit();
+
+/* ---------- QA ---------- */
+let known={};try{known=JSON.parse(localStorage.getItem('mr-known')||'{}')}catch(e){}
+function qrender(){
+ $('#qas').innerHTML=D.QA.map((q,i)=>`<details class="qa${known[i]?' k':''}"><summary><span class="n">${String(i+1).padStart(2,'0')}</span><span>${esc(q[0])}</span><button class="known" data-k="${i}" aria-pressed="${!!known[i]}">${esc(known[i]?D.knownOn:D.known)}</button></summary><div class="a"><p>${esc(q[1])}</p></div></details>`).join('');
+ $('#qprog').textContent=D.qProg(D.QA.filter((_,i)=>known[i]).length,D.QA.length);
+}
+$('#qas').addEventListener('click',e=>{const b=e.target.closest('.known');if(!b)return;e.preventDefault();const i=b.dataset.k;known[i]=!known[i];try{localStorage.setItem('mr-known',JSON.stringify(known))}catch(err){}
+ const open=[...document.querySelectorAll('.qa')].map(d=>d.open);qrender();document.querySelectorAll('.qa').forEach((d,j)=>d.open=open[j])});
+
+/* ---------- DEMO ---------- */
+$('#cmds').addEventListener('click',async e=>{const b=e.target.closest('[data-c]');if(!b)return;try{await navigator.clipboard.writeText(CMD[b.dataset.c]);b.textContent=D.copied}catch(err){b.textContent=D.copyFail}setTimeout(()=>b.textContent=D.copy,1500)});
+
+/* ---------- LANGUE ---------- */
+function setLang(l,save){
+ L=I18N[l]?l:'fr';D=I18N[L];
+ document.documentElement.lang=D.htmlLang;document.title=D.title;
+ document.querySelectorAll('.lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===L));
+ if(save){try{localStorage.setItem('mr-lang',L)}catch(e){}}
+ $('#navlinks').innerHTML=NAV_IDS.map((id,i)=>`<a href="#${id}">${esc(D.nav[i])}</a>`).join('');
+ document.querySelectorAll('[data-i]').forEach(el=>{const v=D[el.dataset.i];if(typeof v==='string')el.innerHTML=v});
+ // architecture
+ stop();buildArch();render();
+ // choix
+ $('#choices').innerHTML=D.C.map(c=>`<div class="card"><div class="mono" style="color:var(--dim);font-size:13px">${esc(c[1])}</div><h3>${esc(c[0])}</h3><dl class="why" style="margin:0"><dt>${esc(D.whyL)}</dt><dd>${esc(c[2])}</dd><dt>${esc(D.rejL)}</dt><dd>${esc(c[3])}</dd><dt>${esc(D.costL)}</dt><dd>${esc(c[4])}</dd></dl></div>`).join('');
+ // simulateurs
+ vinit();finit();oinit();grender();sinit();
+ // tableaux et cartes
+ $('#sectable').innerHTML=D.SEC.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('');
+ $('#benchcards').innerHTML=D.BENCH.map(b=>`<div class="card"><h3>${esc(b[0])}</h3><div class="big">${esc(b[1])}</div><small>${esc(b[2])}</small><p style="font-size:15px;margin-top:6px">${esc(b[3])}</p></div>`).join('');
+ $('#bonuses').innerHTML=D.B.map(b=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><h3>${esc(b[0])}</h3><span class="status ${b[1]}">${esc(b[2])}</span></div><p style="font-size:15px;margin:0">${esc(b[3])}</p></div>`).join('');
+ $('#spec').innerHTML=D.SP.map((r,i)=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="status ${SPF[i][0]}">${esc(SPF[i][0]==='s-ok'?D.stDone:D.stSkip)}</span></td><td><code>${esc(SPF[i][1])}</code></td></tr>`).join('');
+ qrender();
+ $('#demolist').innerHTML=D.DEMO.map(x=>`<li>${x}</li>`).join('');
+ $('#cmds').innerHTML=CMD.map((c,i)=>`<div style="font-size:14px;color:var(--dim);margin-top:${i?10:0}px">${esc(D.CMDL[i])}</div><div class="copyrow"><pre>${esc(c)}</pre><button class="btn" data-c="${i}">${esc(D.copy)}</button></div>`).join('')+`<p style="font-size:14px;color:var(--dim)">${esc(D.urls)}</p>`;
+}
+document.querySelector('.lang').addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if(b&&b.dataset.lang!==L)setLang(b.dataset.lang,true)});
+let start=new URLSearchParams(location.search).get('lang');
+if(!start){try{start=localStorage.getItem('mr-lang')}catch(e){}}
+if(!start)start=(navigator.language||'').toLowerCase().startsWith('zh')?'zh':'fr';
+setLang(start,false);
+}
+</script>
+</body>
+</html>

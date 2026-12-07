@@ -12,9 +12,6 @@ definitions:
   handlers.collaboratorRequest:
     properties:
       can_edit:
-        description: |-
-          Omitted means true: an invitation has always meant "may edit", and a
-          client that predates viewers keeps getting what it asked for.
         type: boolean
       user_id:
         type: string
@@ -57,8 +54,6 @@ definitions:
   handlers.createPlaylistRequest:
     properties:
       collaborators:
-        description: Invited at creation, in the same transaction as the playlist
-          itself.
         items:
           $ref: '#/definitions/handlers.collaboratorRequest'
         maxItems: 100
@@ -133,9 +128,6 @@ definitions:
   handlers.logoutRequest:
     properties:
       refresh_token:
-        description: |-
-          Optional: the caller may not have kept it. Without it only the access
-          token is dropped, and the session dies at the next refresh attempt.
         type: string
     type: object
   handlers.moveTrackRequest:
@@ -264,6 +256,13 @@ definitions:
       expires_at:
         type: string
       tier:
+        type: string
+    type: object
+  service.UserMatch:
+    properties:
+      display_name:
+        type: string
+      id:
         type: string
     type: object
 host: localhost:8080
@@ -737,6 +736,47 @@ paths:
       summary: Suggest a track for an event
       tags:
       - events
+  /events/{id}/tracks/{trackId}/played:
+    post:
+      description: 'Takes the track off the live queue, so the next most-voted track
+        moves to the top. Idempotent: played is false when the track was already marked.'
+      parameters:
+      - description: Event UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: EventTrack UUID
+        in: path
+        name: trackId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Mark a track as played (host only)
+      tags:
+      - events
   /events/{id}/tracks/{trackId}/vote:
     delete:
       parameters:
@@ -807,6 +847,47 @@ paths:
       security:
       - BearerAuth: []
       summary: Cast a vote on a track (idempotent)
+      tags:
+      - events
+  /events/nearby:
+    get:
+      description: |-
+        Public, not-yet-ended events whose place lies within `radius` metres
+        (default 2000, max 50000) of the given position, closest first.
+      parameters:
+      - description: Latitude
+        in: query
+        name: lat
+        required: true
+        type: number
+      - description: Longitude
+        in: query
+        name: lng
+        required: true
+        type: number
+      - description: Search radius in metres
+        in: query
+        name: radius
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              additionalProperties: true
+              type: object
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Public events near a position (IoT / proximity bonus)
       tags:
       - events
   /friends:
@@ -1587,6 +1668,34 @@ paths:
       summary: List the caller's subscription changes
       tags:
       - subscription
+  /users/search:
+    get:
+      parameters:
+      - description: Part of the display name (2 characters or more)
+        in: query
+        name: q
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/service.UserMatch'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Search users by display name (to add friends)
+      tags:
+      - users
   /ws-tickets:
     post:
       produces:

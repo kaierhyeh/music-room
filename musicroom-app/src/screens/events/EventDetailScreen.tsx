@@ -69,7 +69,24 @@ export default function EventDetailScreen() {
 
   const tracksRef = useRef<EventTrack[]>([]);
   tracksRef.current = tracks;
+
+  // Live mode (host only): the host's device plays the queue from the top.
+  // Each finished or skipped track is marked played on the server, which takes
+  // it off the queue for everyone, and the new top track — the most voted —
+  // plays next.
+  const [liveTrackId, setLiveTrackId] = useState<string | null>(null);
+  const liveRef = useRef<string | null>(null);
+  const advancingRef = useRef(false);
+  function setLive(id: string | null) {
+    liveRef.current = id;
+    setLiveTrackId(id);
+  }
+
   const player = usePreviewPlayer((finishedId) => {
+    if (liveRef.current === finishedId) {
+      advance(finishedId);
+      return;
+    }
     const list = tracksRef.current;
     const next = list[list.findIndex((t) => t.id === finishedId) + 1];
     if (next) player.play(next);
@@ -107,17 +124,62 @@ export default function EventDetailScreen() {
     }
   }
 
-  async function loadTracks() {
+  async function loadTracks(): Promise<EventTrack[] | null> {
     const req = ++queueReqRef.current;
     try {
       const queue = await eventsApi.tracks(eventId);
-      if (req !== queueReqRef.current) return;
+      if (req !== queueReqRef.current) return queue;
       setTracks(queue);
       setError('');
+      return queue;
     } catch (e) {
-      if (req !== queueReqRef.current) return;
+      if (req !== queueReqRef.current) return null;
       setError(apiError(e, 'COULD NOT REFRESH THE QUEUE'));
+      return null;
     }
+  }
+
+  function playLive(track: EventTrack) {
+    setLive(track.id);
+    player.play(track);
+  }
+
+  function startLive() {
+    setError('');
+    const top = tracksRef.current[0];
+    if (top) playLive(top);
+  }
+
+  async function stopLive() {
+    setLive(null);
+    await player.stop();
+  }
+
+  async function advance(finishedId: string) {
+    if (advancingRef.current) return;
+    advancingRef.current = true;
+    try {
+      await player.stop();
+      try {
+        await eventsApi.markPlayed(eventId, finishedId);
+      } catch (e) {
+        setLive(null);
+        setError(apiError(e, 'COULD NOT MOVE TO THE NEXT TRACK'));
+        return;
+      }
+      const queue = await loadTracks();
+      if (liveRef.current !== finishedId) return;
+      const top = queue?.[0];
+      if (top) playLive(top);
+      else setLive(null);
+    } finally {
+      advancingRef.current = false;
+    }
+  }
+
+  async function preview(track: EventTrack) {
+    if (liveRef.current) setLive(null);
+    await player.toggle(track);
   }
 
   async function locate() {
@@ -299,6 +361,27 @@ export default function EventDetailScreen() {
         {error ? <Text size="sm" danger>{`! ${error}`}</Text> : null}
         {player.error ? <Text size="sm" danger>{`! ${player.error}`}</Text> : null}
         <Button label="+ SUGGEST TRACK" onPress={() => { setSearchError(''); setShowSearch(true); }} />
+        {isHost && (
+          liveTrackId ? (
+            <View style={styles.liveRow}>
+              <View style={{ flex: 1 }}>
+                <Button label="⏭ NEXT" onPress={() => advance(liveTrackId)} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button label="■ STOP PARTY" onPress={stopLive} variant="ghost" />
+              </View>
+            </View>
+          ) : (
+            <Button label="▶ PLAY THE QUEUE" onPress={startLive} disabled={tracks.length === 0} />
+          )
+        )}
+        {isHost && (
+          <Text size="xs" dim>
+            {liveTrackId
+              ? '// LIVE: EACH TRACK LEAVES THE QUEUE ONCE PLAYED; THE MOST VOTED ONE PLAYS NEXT'
+              : '// PLAY FROM THIS DEVICE: THE MOST VOTED TRACK PLAYS FIRST'}
+          </Text>
+        )}
         {tracks.length > 0 && (
           <Text size="xs" dim>{'// PREVIEWS ARE THE 30-SECOND EXTRACTS DEEZER SHARES'}</Text>
         )}
@@ -335,7 +418,7 @@ export default function EventDetailScreen() {
                 label={
                   player.loadingId === item.id ? '...' : player.playingId === item.id ? '■ STOP' : '▶ PREVIEW'
                 }
-                onPress={() => player.toggle(item)}
+                onPress={() => preview(item)}
                 variant="ghost"
               />
             </View>
@@ -396,6 +479,7 @@ const styles = StyleSheet.create({
   },
   trackInfo: { flexDirection: 'row', alignItems: 'center' },
   trackActions: { flexDirection: 'row', gap: 8, marginTop: spacing.xs },
+  liveRow: { flexDirection: 'row', gap: 8 },
   modal: { flex: 1, backgroundColor: colors.bg, padding: spacing.md },
   searchRow: { flexDirection: 'row', gap: 8, marginVertical: spacing.sm },
   searchInput: {

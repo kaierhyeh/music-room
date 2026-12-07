@@ -99,13 +99,24 @@ func (q *Queries) GetEventQueue(ctx context.Context, arg GetEventQueueParams) ([
 	return items, nil
 }
 
-const markTrackPlayed = `-- name: MarkTrackPlayed :exec
-UPDATE event_tracks SET played_at = now() WHERE id = $1
+const markTrackPlayed = `-- name: MarkTrackPlayed :execrows
+UPDATE event_tracks SET played_at = now()
+WHERE id = $1 AND event_id = $2 AND played_at IS NULL
 `
 
-func (q *Queries) MarkTrackPlayed(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markTrackPlayed, id)
-	return err
+type MarkTrackPlayedParams struct {
+	ID      uuid.UUID `json:"id"`
+	EventID uuid.UUID `json:"event_id"`
+}
+
+// Conditional on played_at IS NULL: when two "next" requests race for the
+// same track, exactly one of them takes it off the queue.
+func (q *Queries) MarkTrackPlayed(ctx context.Context, arg MarkTrackPlayedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markTrackPlayed, arg.ID, arg.EventID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const removeVote = `-- name: RemoveVote :execrows

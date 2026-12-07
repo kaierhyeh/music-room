@@ -5,6 +5,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 import { Text } from 'react-native';
 import { colors } from '../theme';
 import { useResponsive } from '../theme/useResponsive';
+import { ProximityProvider } from '../proximity/ProximityContext';
 
 import EventsListScreen from '../screens/events/EventsListScreen';
 import CreateEventScreen from '../screens/events/CreateEventScreen';
@@ -116,51 +117,53 @@ export default function AppNavigator() {
   const { wide } = useResponsive();
 
   return (
-    <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarPosition: wide ? 'left' : 'bottom',
-        tabBarStyle: wide
-          ? {
-              backgroundColor: colors.bg,
-              borderRightColor: colors.borderAccent,
-              borderRightWidth: 1,
-              width: 168,
-              paddingTop: 12,
-            }
-          : {
-              backgroundColor: colors.bg,
-              borderTopColor: colors.borderAccent,
-              borderTopWidth: 1,
-              height: 56,
-            },
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.textDim,
-        tabBarActiveBackgroundColor: wide ? colors.accentGlow : 'transparent',
-        tabBarInactiveBackgroundColor: 'transparent',
-        tabBarLabelStyle: { fontFamily: 'VT323_400Regular', fontSize: 14, letterSpacing: 1 },
-      }}
-    >
-      <Tab.Screen
-        name="EventsTab"
-        component={EventsStack}
-        options={{ tabBarLabel: 'EVENTS', tabBarIcon: tabIcon('♪') }}
-      />
-      <Tab.Screen
-        name="PlaylistsTab"
-        component={PlaylistsStack}
-        options={{ tabBarLabel: 'PLAYLISTS', tabBarIcon: tabIcon('≡') }}
-      />
-      <Tab.Screen
-        name="FriendsTab"
-        component={FriendsStack}
-        options={{ tabBarLabel: 'FRIENDS', tabBarIcon: tabIcon('▲') }}
-      />
-      <Tab.Screen
-        name="ProfileTab"
-        component={ProfileStack}
-        options={{ tabBarLabel: 'PROFILE', tabBarIcon: tabIcon('□') }}
-      />
-    </Tab.Navigator>
+    <ProximityProvider>
+      <Tab.Navigator
+        screenOptions={{
+          headerShown: false,
+          tabBarPosition: wide ? 'left' : 'bottom',
+          tabBarStyle: wide
+            ? {
+                backgroundColor: colors.bg,
+                borderRightColor: colors.borderAccent,
+                borderRightWidth: 1,
+                width: 168,
+                paddingTop: 12,
+              }
+            : {
+                backgroundColor: colors.bg,
+                borderTopColor: colors.borderAccent,
+                borderTopWidth: 1,
+                height: 56,
+              },
+          tabBarActiveTintColor: colors.accent,
+          tabBarInactiveTintColor: colors.textDim,
+          tabBarActiveBackgroundColor: wide ? colors.accentGlow : 'transparent',
+          tabBarInactiveBackgroundColor: 'transparent',
+          tabBarLabelStyle: { fontFamily: 'VT323_400Regular', fontSize: 14, letterSpacing: 1 },
+        }}
+      >
+        <Tab.Screen
+          name="EventsTab"
+          component={EventsStack}
+          options={{ tabBarLabel: 'EVENTS', tabBarIcon: tabIcon('♪') }}
+        />
+        <Tab.Screen
+          name="PlaylistsTab"
+          component={PlaylistsStack}
+          options={{ tabBarLabel: 'PLAYLISTS', tabBarIcon: tabIcon('≡') }}
+        />
+        <Tab.Screen
+          name="FriendsTab"
+          component={FriendsStack}
+          options={{ tabBarLabel: 'FRIENDS', tabBarIcon: tabIcon('▲') }}
+        />
+        <Tab.Screen
+          name="ProfileTab"
+          component={ProfileStack}
+          options={{ tabBarLabel: 'PROFILE', tabBarIcon: tabIcon('□') }}
+        />
+      </Tab.Navigator>
+    </ProximityProvider>
   );
 }

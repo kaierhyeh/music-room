@@ -528,6 +528,66 @@ const docTemplate = `{
                 }
             }
         },
+        "/events/nearby": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Public, not-yet-ended events whose place lies within ` + "`" + `radius` + "`" + ` metres\n(default 2000, max 50000) of the given position, closest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Public events near a position (IoT / proximity bonus)",
+                "parameters": [
+                    {
+                        "type": "number",
+                        "description": "Latitude",
+                        "name": "lat",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "number",
+                        "description": "Longitude",
+                        "name": "lng",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Search radius in metres",
+                        "name": "radius",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/events/{id}": {
             "get": {
                 "security": [
@@ -716,6 +776,68 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/tracks/{trackId}/played": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes the track off the live queue, so the next most-voted track moves to the top. Idempotent: played is false when the track was already marked.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Mark a track as played (host only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Event UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "EventTrack UUID",
+                        "name": "trackId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
                     },
                     "403": {
                         "description": "Forbidden",
@@ -2037,6 +2159,51 @@ const docTemplate = `{
                 }
             }
         },
+        "/users/search": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Search users by display name (to add friends)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Part of the display name (2 characters or more)",
+                        "name": "q",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/service.UserMatch"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/users/{id}": {
             "get": {
                 "security": [
@@ -2222,7 +2389,6 @@ const docTemplate = `{
             ],
             "properties": {
                 "can_edit": {
-                    "description": "Omitted means true: an invitation has always meant \"may edit\", and a\nclient that predates viewers keeps getting what it asked for.",
                     "type": "boolean"
                 },
                 "user_id": {
@@ -2284,7 +2450,6 @@ const docTemplate = `{
             ],
             "properties": {
                 "collaborators": {
-                    "description": "Invited at creation, in the same transaction as the playlist itself.",
                     "type": "array",
                     "maxItems": 100,
                     "items": {
@@ -2393,7 +2558,6 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "refresh_token": {
-                    "description": "Optional: the caller may not have kept it. Without it only the access\ntoken is dropped, and the session dies at the next refresh attempt.",
                     "type": "string"
                 }
             }
@@ -2584,6 +2748,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "tier": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.UserMatch": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "id": {
                     "type": "string"
                 }
             }

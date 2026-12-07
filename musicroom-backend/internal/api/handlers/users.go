@@ -60,6 +60,22 @@ func (h *UserHandler) UpdateMe(c echo.Context) error {
 	return c.JSON(http.StatusOK, v)
 }
 
+// @Summary     Search users by display name (to add friends)
+// @Tags        users
+// @Security    BearerAuth
+// @Produce     json
+// @Param       q query string true "Part of the display name (2 characters or more)"
+// @Success     200 {array} service.UserMatch
+// @Failure     400 {object} map[string]string
+// @Router      /users/search [get]
+func (h *UserHandler) Search(c echo.Context) error {
+	v, err := h.svc.Search(c.Request().Context(), mw.UserID(c), c.QueryParam("q"))
+	if err != nil {
+		return mapErr(err)
+	}
+	return c.JSON(http.StatusOK, v)
+}
+
 // @Summary     Get a user's profile (filtered by friendship level)
 // @Tags        users
 // @Security    BearerAuth

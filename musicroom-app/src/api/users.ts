@@ -34,6 +34,9 @@ export const usersApi = {
 
   getById: (id: string) => api<User>('get', `/users/${id}`),
 
+  search: (q: string) =>
+    api<Pick<User, 'id' | 'display_name'>[]>('get', `/users/search?q=${encodeURIComponent(q)}`),
+
   linkGoogle: (id_token: string) =>
     api<{ message: string }>('post', '/users/me/oauth/google', { id_token }),
 

@@ -145,6 +145,7 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (*echo.Echo, func()) {
 	protected.POST("/users/me/oauth/google", authH.LinkGoogle)
 	protected.DELETE("/users/me/oauth/google", authH.UnlinkGoogle)
 	protected.POST("/users/me/oauth/google/link-ticket", googleH.LinkTicket)
+	protected.GET("/users/search", userH.Search)
 	protected.GET("/users/:id", userH.GetByID)
 
 	protected.GET("/users/me/subscription", subH.Get)
@@ -162,10 +163,12 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (*echo.Echo, func()) {
 
 	protected.POST("/events", eventH.Create)
 	protected.GET("/events", eventH.List)
+	protected.GET("/events/nearby", eventH.Nearby)
 	protected.GET("/events/:id", eventH.Get)
 	protected.POST("/events/:id/tracks", eventH.SuggestTrack)
 	protected.POST("/events/:id/tracks/:trackId/vote", eventH.Vote)
 	protected.DELETE("/events/:id/tracks/:trackId/vote", eventH.Unvote)
+	protected.POST("/events/:id/tracks/:trackId/played", eventH.MarkPlayed)
 	protected.POST("/events/:id/invitations", eventH.Invite)
 	protected.GET("/events/:id/invitations", eventH.ListInvitations)
 

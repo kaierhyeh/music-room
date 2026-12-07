@@ -181,3 +181,28 @@ func TestUser_FriendRequests(t *testing.T) {
 		t.Fatal("a rejected request must not make friends")
 	}
 }
+
+func TestUser_SearchByDisplayName(t *testing.T) {
+	name := "srch" + runID
+	a := newUser(t, name+"alice")
+	b := newUser(t, name+"bob")
+
+	rows := a.must(http.StatusOK, "GET", "/users/search?q="+name, nil).list(t)
+	if !contains(rows, b.id) {
+		t.Fatalf("a search for part of bob's name must find bob, got %v", rows)
+	}
+	if contains(rows, a.id) {
+		t.Fatal("a search must leave out the user searching")
+	}
+	for _, r := range rows {
+		if len(r) != 2 || r["display_name"] == nil {
+			t.Fatalf("a search hit must carry only id and display_name, got %v", r)
+		}
+	}
+
+	a.must(http.StatusBadRequest, "GET", "/users/search?q=x", nil)
+	if got := a.must(http.StatusOK, "GET", "/users/search?q=%25%25", nil).list(t); len(got) != 0 {
+		t.Fatalf("%%%% must match a literal percent sign, not everyone: %v", got)
+	}
+	anon(t).must(http.StatusUnauthorized, "GET", "/users/search?q="+name, nil)
+}

@@ -302,7 +302,7 @@ func mapErr(err error) error {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrUserNotFound):
 		return echo.NewHTTPError(http.StatusNotFound, err.Error())
-	case errors.Is(err, service.ErrInvalidProfile):
+	case errors.Is(err, service.ErrInvalidProfile), errors.Is(err, service.ErrSearchTooShort):
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrCannotFriendSelf):
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())

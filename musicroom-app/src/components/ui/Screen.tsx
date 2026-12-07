@@ -5,6 +5,7 @@ import { colors, spacing } from '../../theme';
 import { CONTENT_MAX_WIDTH, useResponsive } from '../../theme/useResponsive';
 import Scanlines from '../Scanlines';
 import Text from './Text';
+import OfflineBanner from '../../offline/OfflineBanner';
 
 interface Props {
   title?: string;
@@ -18,6 +19,9 @@ export default function Screen({ title, children, scroll = false, padded = true 
 
   const inner = (
     <View style={[styles.inner, padded && styles.padded, wide && styles.column]}>
+      <View style={!padded && styles.bannerPad}>
+        <OfflineBanner />
+      </View>
       {title && (
         <View style={styles.header}>
           <Text size="lg" accent upper style={styles.title}>
@@ -32,7 +36,7 @@ export default function Screen({ title, children, scroll = false, padded = true 
 
   return (
     <SafeAreaView style={styles.root}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <StatusBar barStyle="light-content" />
       <Scanlines />
       <KeyboardAvoidingView
         style={styles.root}
@@ -74,6 +78,10 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
+  },
+  bannerPad: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
   },
   header: {
     marginBottom: spacing.md,

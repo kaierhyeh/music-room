@@ -11,6 +11,7 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import MusicPreferencesBlock from '../../components/MusicPreferences';
 import { colors, spacing } from '../../theme';
+import { useOffline } from '../../offline/OfflineContext';
 
 export default function ProfileScreen() {
   const nav = useNavigation<any>();
@@ -22,6 +23,8 @@ export default function ProfileScreen() {
   const [sub, setSub] = useState<Subscription | null>(null);
   const [switching, setSwitching] = useState(false);
   const [subError, setSubError] = useState('');
+  const { ops } = useOffline();
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   useEffect(() => { loadSubscription(); }, []);
 
@@ -151,7 +154,21 @@ export default function ProfileScreen() {
       )}
 
       <View style={styles.divider} />
-      <Button label="LOGOUT" onPress={logout} variant="danger" />
+      {confirmLogout ? (
+        <>
+          <Text size="sm" danger>
+            {`! ${ops.length} CHANGE${ops.length > 1 ? 'S' : ''} MADE OFFLINE ${ops.length > 1 ? 'ARE' : 'IS'} NOT SYNCED YET AND WILL BE LOST.`}
+          </Text>
+          <Button label="LOGOUT ANYWAY" onPress={logout} variant="danger" />
+          <Button label="CANCEL" onPress={() => setConfirmLogout(false)} variant="ghost" />
+        </>
+      ) : (
+        <Button
+          label="LOGOUT"
+          onPress={() => (ops.length ? setConfirmLogout(true) : logout())}
+          variant="danger"
+        />
+      )}
     </Screen>
   );
 }

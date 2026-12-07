@@ -88,6 +88,35 @@ func (h *EventHandler) List(c echo.Context) error {
 	return c.JSON(http.StatusOK, rows)
 }
 
+// @Summary     Public events near a position (IoT / proximity bonus)
+// @Description Public, not-yet-ended events whose place lies within `radius` metres
+// @Description (default 2000, max 50000) of the given position, closest first.
+// @Tags        events
+// @Security    BearerAuth
+// @Produce     json
+// @Param       lat    query number  true  "Latitude"
+// @Param       lng    query number  true  "Longitude"
+// @Param       radius query integer false "Search radius in metres"
+// @Success     200 {array} map[string]any
+// @Failure     400 {object} map[string]string
+// @Router      /events/nearby [get]
+func (h *EventHandler) Nearby(c echo.Context) error {
+	var lat, lng float64
+	var radius int
+	if err := echo.QueryParamsBinder(c).
+		MustFloat64("lat", &lat).
+		MustFloat64("lng", &lng).
+		Int("radius", &radius).
+		BindError(); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "lat and lng are required numbers; radius is an integer in metres")
+	}
+	rows, err := h.svc.Nearby(c.Request().Context(), lat, lng, radius)
+	if err != nil {
+		return mapErr(err)
+	}
+	return c.JSON(http.StatusOK, rows)
+}
+
 // @Summary     Get event details with sorted track queue
 // @Tags        events
 // @Security    BearerAuth
@@ -190,6 +219,29 @@ func (h *EventHandler) Unvote(c echo.Context) error {
 		return mapErr(err)
 	}
 	return c.JSON(http.StatusOK, map[string]bool{"removed": changed})
+}
+
+// @Summary     Mark a track as played (host only)
+// @Description Takes the track off the live queue, so the next most-voted track moves to the top. Idempotent: played is false when the track was already marked.
+// @Tags        events
+// @Security    BearerAuth
+// @Produce     json
+// @Param       id      path string true "Event UUID"
+// @Param       trackId path string true "EventTrack UUID"
+// @Success     200 {object} map[string]bool
+// @Failure     403 {object} map[string]string
+// @Failure     404 {object} map[string]string
+// @Router      /events/{id}/tracks/{trackId}/played [post]
+func (h *EventHandler) MarkPlayed(c echo.Context) error {
+	eventID, trackID, err := eventTrackParams(c)
+	if err != nil {
+		return err
+	}
+	played, err := h.svc.MarkPlayed(c.Request().Context(), eventID, mw.UserID(c), trackID)
+	if err != nil {
+		return mapErr(err)
+	}
+	return c.JSON(http.StatusOK, map[string]bool{"played": played})
 }
 
 type inviteRequest struct {

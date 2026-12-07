@@ -9,6 +9,7 @@ import Screen from '../../components/ui/Screen';
 import Text from '../../components/ui/Text';
 import Button from '../../components/ui/Button';
 import { colors, spacing } from '../../theme';
+import NearbyPanel from '../../proximity/NearbyPanel';
 
 const LICENSE_TAG: Record<string, string> = {
   open: 'OPEN',
@@ -41,6 +42,7 @@ export default function EventsListScreen() {
       <View style={styles.fab}>
         <Button label="+ NEW EVENT" onPress={() => nav.navigate('CreateEvent')} />
       </View>
+      <NearbyPanel />
       {error && events.length > 0 ? (
         <Text danger style={styles.staleError}>{`! ${error}`}</Text>
       ) : null}

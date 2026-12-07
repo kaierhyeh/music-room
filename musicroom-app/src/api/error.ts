@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios';
 import { NotApiError } from './client';
+import { OfflineError } from '../offline/fallback';
 
 const VALIDATOR_FIELD = /Error:Field validation for '(\w+)'/g;
 
@@ -14,6 +15,7 @@ const FRIENDLY: [string, string][] = [
   ['google sign-in is not configured', 'Google sign-in is not available right now.'],
   ['premium subscription required', 'This feature is part of Premium. Upgrade from your profile to use it.'],
   ['user not found', 'We could not find this user.'],
+  ['search query too short', 'Type at least 2 characters.'],
   ['invalid profile data', 'Some profile fields are not valid. Check them and try again.'],
   ['cannot add yourself as a friend', 'You cannot add yourself as a friend.'],
   ['already friends', 'You are already friends.'],
@@ -59,6 +61,7 @@ function readable(message: string, status?: number): string {
 }
 
 export function apiError(e: unknown, fallback: string): string {
+  if (e instanceof OfflineError) return 'CANNOT REACH THE SERVER. THIS IS UNAVAILABLE OFFLINE.';
   if (e instanceof NotApiError) return 'THE SERVER URL DOES NOT POINT AT THE MUSICROOM API. CHECK IT BELOW.';
   if (isAxiosError(e)) {
     const data = e.response?.data as { message?: unknown; error?: unknown } | undefined;
