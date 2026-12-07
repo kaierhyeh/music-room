@@ -39,6 +39,14 @@ export default function NearbyPanel() {
     }
   }
 
+  // Always available: drops any simulated position and turns alerts on, so
+  // the device GPS can be used without typing coordinates first.
+  function switchToRealGps() {
+    setSimulated(null);
+    setPlaceError('');
+    if (!enabled) setEnabled(true);
+  }
+
   return (
     <View style={styles.box}>
       <View style={styles.row}>
@@ -86,11 +94,9 @@ export default function NearbyPanel() {
             <View style={{ flex: 1 }}>
               <Button label={finding ? 'LOCATING...' : '◎ SIMULATE HERE'} onPress={simulateAt} disabled={finding || !address.trim()} />
             </View>
-            {simulated ? (
-              <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                <Button label="USE REAL GPS" variant="ghost" onPress={() => setSimulated(null)} />
-              </View>
-            ) : null}
+            <View style={{ flex: 1, marginLeft: spacing.sm }}>
+              <Button label="USE REAL GPS" variant="ghost" onPress={switchToRealGps} />
+            </View>
           </View>
         </View>
       )}

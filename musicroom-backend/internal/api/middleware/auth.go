@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 
-	"github.com/nfauconn/music-room/musicroom-backend/internal/auth"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/auth"
 )
 
 const (

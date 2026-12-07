@@ -18,8 +18,8 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/nfauconn/music-room/musicroom-backend/internal/api"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/config"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/api"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/config"
 )
 
 type env struct {

@@ -6,8 +6,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 
-	mw "github.com/nfauconn/music-room/musicroom-backend/internal/api/middleware"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/service"
+	mw "github.com/kaierhyeh/music-room/musicroom-backend/internal/api/middleware"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/service"
 )
 
 type FriendHandler struct {

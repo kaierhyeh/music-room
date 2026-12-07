@@ -1,4 +1,4 @@
-module github.com/nfauconn/music-room/musicroom-backend
+module github.com/kaierhyeh/music-room/musicroom-backend
 
 go 1.25.0
 

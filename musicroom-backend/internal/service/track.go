@@ -6,8 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/nfauconn/music-room/musicroom-backend/internal/deezer"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/repository"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/deezer"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/repository"
 )
 
 func cacheTrackByID(ctx context.Context, q *repository.Queries, dz *deezer.Client, deezerID int64) error {

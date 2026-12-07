@@ -7,8 +7,8 @@ import (
 
 	"github.com/labstack/echo/v4"
 
-	mw "github.com/nfauconn/music-room/musicroom-backend/internal/api/middleware"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/service"
+	mw "github.com/kaierhyeh/music-room/musicroom-backend/internal/api/middleware"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/service"
 )
 
 type AuthHandler struct {
@@ -302,7 +302,7 @@ func mapErr(err error) error {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrUserNotFound):
 		return echo.NewHTTPError(http.StatusNotFound, err.Error())
-	case errors.Is(err, service.ErrInvalidProfile):
+	case errors.Is(err, service.ErrInvalidProfile), errors.Is(err, service.ErrSearchTooShort):
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrCannotFriendSelf):
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())

@@ -5,17 +5,62 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/nfauconn/music-room/musicroom-backend/internal/repository"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/repository"
 )
 
 var (
 	ErrUserNotFound   = errors.New("user not found")
 	ErrInvalidProfile = errors.New("invalid profile data")
+	ErrSearchTooShort = errors.New("search query too short")
 )
+
+const (
+	searchMinLen = 2
+	searchLimit  = 20
+)
+
+// UserMatch is a search hit: only what is public on every profile.
+type UserMatch struct {
+	ID          uuid.UUID `json:"id"`
+	DisplayName string    `json:"display_name"`
+}
+
+// likePattern escapes LIKE wildcards so the query matches literally.
+func likePattern(q string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(q)
+}
+
+// Search finds users by display name, leaving out the viewer.
+func (s *UserService) Search(ctx context.Context, viewerID uuid.UUID, q string) ([]UserMatch, error) {
+	q = strings.TrimSpace(q)
+	if utf8.RuneCountInString(q) < searchMinLen {
+		return nil, fmt.Errorf("%w: at least %d characters", ErrSearchTooShort, searchMinLen)
+	}
+	pattern := likePattern(q)
+	rows, err := s.q.SearchUsers(ctx, repository.SearchUsersParams{
+		Column1: &pattern,
+		Limit:   searchLimit + 1,
+		Offset:  0,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]UserMatch, 0, len(rows))
+	for _, r := range rows {
+		if r.ID == viewerID || len(out) == searchLimit {
+			continue
+		}
+		out = append(out, UserMatch{ID: r.ID, DisplayName: r.DisplayName})
+	}
+	return out, nil
+}
 
 type Relationship int
 

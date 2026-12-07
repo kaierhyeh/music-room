@@ -15,9 +15,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/nfauconn/music-room/musicroom-backend/internal/auth"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/mail"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/repository"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/auth"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/mail"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/repository"
 )
 
 var (

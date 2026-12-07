@@ -258,6 +258,13 @@ definitions:
       tier:
         type: string
     type: object
+  service.UserMatch:
+    properties:
+      display_name:
+        type: string
+      id:
+        type: string
+    type: object
 host: localhost:8080
 info:
   contact: {}
@@ -1661,6 +1668,34 @@ paths:
       summary: List the caller's subscription changes
       tags:
       - subscription
+  /users/search:
+    get:
+      parameters:
+      - description: Part of the display name (2 characters or more)
+        in: query
+        name: q
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/service.UserMatch'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Search users by display name (to add friends)
+      tags:
+      - users
   /ws-tickets:
     post:
       produces:

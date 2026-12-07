@@ -7,8 +7,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 
-	mw "github.com/nfauconn/music-room/musicroom-backend/internal/api/middleware"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/service"
+	mw "github.com/kaierhyeh/music-room/musicroom-backend/internal/api/middleware"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/service"
 )
 
 type UserHandler struct {
@@ -54,6 +54,22 @@ func (h *UserHandler) UpdateMe(c echo.Context) error {
 	}
 	v, err := h.svc.UpdateProfile(c.Request().Context(), mw.UserID(c),
 		req.ProfileData, req.ProfileVisibility, req.MusicPreferences)
+	if err != nil {
+		return mapErr(err)
+	}
+	return c.JSON(http.StatusOK, v)
+}
+
+// @Summary     Search users by display name (to add friends)
+// @Tags        users
+// @Security    BearerAuth
+// @Produce     json
+// @Param       q query string true "Part of the display name (2 characters or more)"
+// @Success     200 {array} service.UserMatch
+// @Failure     400 {object} map[string]string
+// @Router      /users/search [get]
+func (h *UserHandler) Search(c echo.Context) error {
+	v, err := h.svc.Search(c.Request().Context(), mw.UserID(c), c.QueryParam("q"))
 	if err != nil {
 		return mapErr(err)
 	}
