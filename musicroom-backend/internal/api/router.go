@@ -13,17 +13,17 @@ import (
 
 	echoswagger "github.com/swaggo/echo-swagger"
 
-	_ "github.com/nfauconn/music-room/musicroom-backend/docs"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/api/handlers"
-	mw "github.com/nfauconn/music-room/musicroom-backend/internal/api/middleware"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/audit"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/auth"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/config"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/deezer"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/hub"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/mail"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/repository"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/service"
+	_ "github.com/kaierhyeh/music-room/musicroom-backend/docs"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/api/handlers"
+	mw "github.com/kaierhyeh/music-room/musicroom-backend/internal/api/middleware"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/audit"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/auth"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/config"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/deezer"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/hub"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/mail"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/repository"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/service"
 )
 
 type customValidator struct{ v *validator.Validate }

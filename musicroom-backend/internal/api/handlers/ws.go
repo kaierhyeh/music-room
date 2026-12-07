@@ -9,9 +9,9 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/labstack/echo/v4"
 
-	mw "github.com/nfauconn/music-room/musicroom-backend/internal/api/middleware"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/auth"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/hub"
+	mw "github.com/kaierhyeh/music-room/musicroom-backend/internal/api/middleware"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/auth"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/hub"
 )
 
 type RoomGuard func(ctx context.Context, roomID, userID uuid.UUID) (bool, error)

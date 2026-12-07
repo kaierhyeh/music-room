@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/nfauconn/music-room/musicroom-backend/internal/repository"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/repository"
 )
 
 var (

@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/nfauconn/music-room/musicroom-backend/internal/deezer"
-	"github.com/nfauconn/music-room/musicroom-backend/internal/repository"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/deezer"
+	"github.com/kaierhyeh/music-room/musicroom-backend/internal/repository"
 )
 
 var (
