@@ -29,12 +29,13 @@ go.work.sum
 .env.smtp
 
 # Editor/IDE
-# .idea/
+.idea/
 .vscode/
 
-# Playwright MCP scratch output (snapshots, console logs)
-.playwright-mcp/
-
+# OS / local tooling
+.DS_Store
+.claude/
+CLAUDE.md
 
 # Tunnel binaries downloaded by the start scripts
 .tools/

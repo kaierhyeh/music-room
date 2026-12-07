@@ -125,7 +125,5 @@ Load benchmark scripts (`k6`) and measured capacity results live in [`musicroom-
 
 ## Documentation
 
-- **Architecture, Concurrency & Defense Guide**: [`docs/walkthrough.md`](docs/walkthrough.md)
-- **Specification Audit & Progress Board**: [`docs/TODO.md`](docs/TODO.md)
+- **Offline Mode Design (ADR)**: [`docs/adr/0001-offline-mode-client-only.md`](docs/adr/0001-offline-mode-client-only.md)
 - **Load Benchmark Report**: [`musicroom-backend/docs/BENCHMARK.md`](musicroom-backend/docs/BENCHMARK.md)
-- **Collaboration SOP**: [`docs/SOP.md`](docs/SOP.md)
