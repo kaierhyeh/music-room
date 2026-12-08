@@ -48,6 +48,10 @@ services:
       SMTP_HOST: mailhog
       SMTP_PORT: "1025"
       SMTP_FROM: noreply@musicroom.local
+      # Base address of the links sent by email. Left empty, it is
+      # https://$NGROK_DOMAIN when that is set, else http://localhost:8080.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      NGROK_DOMAIN: ${NGROK_DOMAIN:-}
       # Read from .env, which is git-ignored: the client secret must not live in
       # a committed file. Absent, the Google routes answer 503 by design.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

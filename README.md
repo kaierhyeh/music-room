@@ -85,7 +85,7 @@ On your phone:
 3. Sign in with any of the following:
    - **Demo account** (after `make seed`): `alice@musicroom.local` / `Password123!`
    - **Google OAuth**: tap **`SIGN IN WITH GOOGLE`** (on ngrok's free tier, tap **Visit Site** if the interstitial page appears)
-   - **New account**: tap **`REGISTER NEW ACCOUNT`** and retrieve the verification token from MailHog at http://localhost:8025
+   - **New account**: tap **`REGISTER NEW ACCOUNT`** and open the activation link in the email caught by MailHog at http://localhost:8025
 
 #### Option B — Responsive Web Client (Local)
 

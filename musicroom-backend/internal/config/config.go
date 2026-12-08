@@ -12,6 +12,7 @@ import (
 
 type Config struct {
 	Port          string
+	PublicURL     string
 	DatabaseURL   string
 	JWTSecret     string
 	JWTAccessTTL  time.Duration
@@ -41,6 +42,7 @@ func Load() (*Config, error) {
 
 	cfg := &Config{
 		Port:          getenv("PORT", "8080"),
+		PublicURL:     publicURL(),
 		DatabaseURL:   os.Getenv("DATABASE_URL"),
 		JWTSecret:     os.Getenv("JWT_SECRET"),
 		CORSOrigins:   splitList(getenv("CORS_ORIGINS", "")),
@@ -74,6 +76,20 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("JWT_REFRESH_TTL: %w", err)
 	}
 	return cfg, nil
+}
+
+// publicURL is the address at which the links sent by email reach this server.
+// It comes from configuration, never from the request's Host header, which the
+// caller controls.
+func publicURL() string {
+	if v := os.Getenv("PUBLIC_URL"); v != "" {
+		return strings.TrimRight(v, "/")
+	}
+	d := strings.TrimRight(strings.TrimPrefix(os.Getenv("NGROK_DOMAIN"), "https://"), "/")
+	if d != "" {
+		return "https://" + d
+	}
+	return "http://localhost:" + getenv("PORT", "8080")
 }
 
 func getenv(key, def string) string {

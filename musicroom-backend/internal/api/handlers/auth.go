@@ -154,6 +154,23 @@ func (h *AuthHandler) VerifyEmail(c echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// @Summary     Activate an account from the emailed link
+// @Tags        auth
+// @Produce     html
+// @Param       token query string true "Verification token"
+// @Success     200 {string} string "Account activated page"
+// @Failure     400 {string} string "Invalid link page"
+// @Router      /auth/verify-email [get]
+func (h *AuthHandler) VerifyEmailLink(c echo.Context) error {
+	// The URL carries the token: keep it out of caches and Referer headers.
+	c.Response().Header().Set("Cache-Control", "no-store")
+	c.Response().Header().Set("Referrer-Policy", "no-referrer")
+	if err := h.svc.VerifyEmail(c.Request().Context(), c.QueryParam("token")); err != nil {
+		return c.HTML(http.StatusBadRequest, activationFailedPage)
+	}
+	return c.HTML(http.StatusOK, activatedPage)
+}
+
 // @Summary     Request a password reset email
 // @Tags        auth
 // @Accept      json

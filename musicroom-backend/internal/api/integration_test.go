@@ -1,14 +1,17 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -45,6 +48,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(deezer.Close)
 
 	cfg := &config.Config{
+		PublicURL:          "https://music.test",
 		JWTSecret:          "integration-test-secret",
 		JWTAccessTTL:       15 * time.Minute,
 		JWTRefreshTTL:      720 * time.Hour,
@@ -399,6 +403,39 @@ func TestEmailVerificationGatesLogin(t *testing.T) {
 	}
 	if st, body := login(); st != http.StatusOK {
 		t.Fatalf("verified account must log in, got %d — %s", st, body)
+	}
+}
+
+func TestEmailedLinkActivatesAccount(t *testing.T) {
+	e := newEnv(t)
+	c := e.client(t)
+
+	// Without an SMTP host the mailer writes each message to the log.
+	var mails bytes.Buffer
+	log.SetOutput(&mails)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	creds := map[string]any{"email": "link@test.local", "password": "password123", "display_name": "link"}
+	if st, body := c.do("POST", "/auth/register", creds); st != http.StatusCreated {
+		t.Fatalf("register: %d — %s", st, body)
+	}
+	link := regexp.MustCompile(`https://music\.test(/auth/verify-email\?token=[A-Za-z0-9_-]{43})`).
+		FindStringSubmatch(mails.String())
+	if link == nil {
+		t.Fatalf("no activation link in the mail:\n%s", mails.String())
+	}
+
+	c.rotateIP()
+	if st, body := c.do("GET", link[1], nil); st != http.StatusOK {
+		t.Fatalf("activation: %d — %s", st, body)
+	}
+	c.rotateIP()
+	if st, body := c.do("POST", "/auth/login", creds); st != http.StatusOK {
+		t.Fatalf("activated account must log in, got %d — %s", st, body)
+	}
+	c.rotateIP()
+	if st, _ := c.do("GET", link[1], nil); st != http.StatusBadRequest {
+		t.Fatalf("a link must work only once, got %d", st)
 	}
 }
 

@@ -71,7 +71,7 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (*echo.Echo, func()) {
 	})
 	googleVerifier := auth.NewGoogleVerifier(cfg.GoogleClientID)
 	googleOAuth := auth.NewGoogleOAuth(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleRedirectURL)
-	authSvc := service.NewAuthService(pool, jwtMgr, mailer, googleVerifier, cfg.JWTAccessTTL, cfg.JWTRefreshTTL)
+	authSvc := service.NewAuthService(pool, jwtMgr, mailer, googleVerifier, cfg.PublicURL, cfg.JWTAccessTTL, cfg.JWTRefreshTTL)
 	q := repository.New(pool)
 
 	userSvc := service.NewUserService(q)
@@ -120,6 +120,7 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (*echo.Echo, func()) {
 	ag.POST("/register", authH.Register)
 	ag.POST("/login", authH.Login)
 	ag.POST("/refresh", authH.Refresh)
+	ag.GET("/verify-email", authH.VerifyEmailLink)
 	ag.POST("/verify-email", authH.VerifyEmail)
 	ag.POST("/forgot-password", authH.ForgotPassword)
 	ag.POST("/reset-password", authH.ResetPassword)

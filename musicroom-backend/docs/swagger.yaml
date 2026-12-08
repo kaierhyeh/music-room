@@ -533,6 +533,27 @@ paths:
       tags:
       - auth
   /auth/verify-email:
+    get:
+      parameters:
+      - description: Verification token
+        in: query
+        name: token
+        required: true
+        type: string
+      produces:
+      - text/html
+      responses:
+        "200":
+          description: Account activated page
+          schema:
+            type: string
+        "400":
+          description: Invalid link page
+          schema:
+            type: string
+      summary: Activate an account from the emailed link
+      tags:
+      - auth
     post:
       consumes:
       - application/json
