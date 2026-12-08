@@ -31,10 +31,24 @@ export async function clearTokens() {
   ]);
 }
 
+// A URL typed on the Login/Profile screen is an override of the default the
+// app was started with (EXPO_PUBLIC_API_URL from start-cf-tunnel.sh). Expo Go
+// keeps AsyncStorage across sessions, so we also remember that default and drop
+// the override once the app is started with a different one.
+const KEY_BASE_URL_DEFAULT = 'mr_base_url_default';
+
 export async function getBaseUrl(): Promise<string> {
-  return (await AsyncStorage.getItem(KEY_BASE_URL)) ?? DEFAULT_BASE_URL;
+  const [[, saved], [, savedAgainst]] = await AsyncStorage.multiGet([
+    KEY_BASE_URL,
+    KEY_BASE_URL_DEFAULT,
+  ]);
+  if (saved && savedAgainst === DEFAULT_BASE_URL) return saved;
+  return DEFAULT_BASE_URL;
 }
 
 export async function setBaseUrl(url: string) {
-  await AsyncStorage.setItem(KEY_BASE_URL, url);
+  await AsyncStorage.multiSet([
+    [KEY_BASE_URL, url],
+    [KEY_BASE_URL_DEFAULT, DEFAULT_BASE_URL],
+  ]);
 }

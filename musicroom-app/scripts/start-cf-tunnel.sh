@@ -25,14 +25,29 @@ if [[ -z "$CLOUDFLARED" ]]; then
   fi
 fi
 
+# The tunnel is pinned to $PORT. If another Metro (e.g. `npm run web`) already
+# holds it, Expo would move to another port while the tunnel keeps serving the
+# other Metro's manifest, whose bundle URLs the phone cannot reach.
+if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "!! Port $PORT is already in use:"
+  lsof -nP -iTCP:"$PORT" -sTCP:LISTEN | tail -n +2
+  echo "!! Stop that process (or run with PORT=<free port>) and retry."
+  exit 1
+fi
+
 LOG="$(mktemp -t cf-tunnel-XXXXXX.log)"
 
 cleanup() { [[ -n "${CF_PID:-}" ]] && kill "$CF_PID" 2>/dev/null || true; rm -f "$LOG"; }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
 echo "==> Opening a Cloudflare tunnel to localhost:$PORT"
 "$CLOUDFLARED" tunnel --url "http://localhost:$PORT" --no-autoupdate > "$LOG" 2>&1 &
 CF_PID=$!
+# Watchdog: bash runs traps only once the foreground `npx expo` returns, so a
+# killed script or a closed terminal would otherwise leave cloudflared behind.
+( trap '' HUP INT; while kill -0 $$ 2>/dev/null; do sleep 1; done; kill "$CF_PID" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
 
 URL=""
 for _ in $(seq 1 60); do
@@ -60,4 +75,5 @@ if [[ -z "${EXPO_PUBLIC_API_URL:-}" ]]; then
 fi
 
 export EXPO_PACKAGER_PROXY_URL="$URL"
-exec npx expo start --port "$PORT" "$@"
+# No `exec`: the shell must outlive Expo so the EXIT trap stops cloudflared.
+npx expo start --port "$PORT" "$@"
