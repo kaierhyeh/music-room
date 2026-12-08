@@ -34,8 +34,6 @@ go.work.sum
 
 # OS / local tooling
 .DS_Store
-.claude/
-CLAUDE.md
 
 # Tunnel binaries downloaded by the start scripts
 .tools/
