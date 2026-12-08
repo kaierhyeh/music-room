@@ -23,6 +23,8 @@ var (
 const (
 	searchMinLen = 2
 	searchLimit  = 20
+
+	displayNameMaxLen = 50
 )
 
 // UserMatch is a search hit: only what is public on every profile.
@@ -165,7 +167,7 @@ func (s *UserService) GetProfile(ctx context.Context, viewerID, targetID uuid.UU
 	return out, nil
 }
 
-func (s *UserService) UpdateProfile(ctx context.Context, userID uuid.UUID, data, vis, prefs []byte) (map[string]any, error) {
+func (s *UserService) UpdateProfile(ctx context.Context, userID uuid.UUID, name *string, data, vis, prefs []byte) (map[string]any, error) {
 	cur, err := s.q.GetUserByID(ctx, userID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -174,6 +176,13 @@ func (s *UserService) UpdateProfile(ctx context.Context, userID uuid.UUID, data,
 		return nil, err
 	}
 
+	displayName := cur.DisplayName
+	if name != nil {
+		displayName = strings.TrimSpace(*name)
+		if n := utf8.RuneCountInString(displayName); n < 1 || n > displayNameMaxLen {
+			return nil, fmt.Errorf("%w: display_name must be 1 to %d characters", ErrInvalidProfile, displayNameMaxLen)
+		}
+	}
 	if data == nil {
 		data = cur.ProfileData
 	} else if !isJSONObject(data) {
@@ -195,6 +204,7 @@ func (s *UserService) UpdateProfile(ctx context.Context, userID uuid.UUID, data,
 		ProfileData:       data,
 		ProfileVisibility: vis,
 		MusicPreferences:  prefs,
+		DisplayName:       displayName,
 	}); err != nil {
 		return nil, err
 	}

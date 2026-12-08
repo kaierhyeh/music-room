@@ -439,6 +439,33 @@ func TestEmailedLinkActivatesAccount(t *testing.T) {
 	}
 }
 
+func TestDisplayNameCanBeChanged(t *testing.T) {
+	e := newEnv(t)
+	alice := e.newUser(t, "alice")
+
+	name := func() any {
+		st, body := alice.do("GET", "/users/me", nil)
+		return alice.json(st, body)["display_name"]
+	}
+	if st, body := alice.do("PATCH", "/users/me", map[string]any{"display_name": "  Alice B  "}); st != http.StatusOK {
+		t.Fatalf("rename: %d — %s", st, body)
+	}
+	if got := name(); got != "Alice B" {
+		t.Fatalf("display name should be updated and trimmed, got %q", got)
+	}
+	for _, bad := range []string{"   ", strings.Repeat("a", 51)} {
+		if st, _ := alice.do("PATCH", "/users/me", map[string]any{"display_name": bad}); st != http.StatusBadRequest {
+			t.Fatalf("name %q should be rejected, got %d", bad, st)
+		}
+	}
+	if st, body := alice.do("PATCH", "/users/me", map[string]any{"profile_data": map[string]any{"bio": "hi"}}); st != http.StatusOK {
+		t.Fatalf("partial update: %d — %s", st, body)
+	}
+	if got := name(); got != "Alice B" {
+		t.Fatalf("an update that omits the name must keep it, got %q", got)
+	}
+}
+
 func TestWebSocketEnforcesRoomAccess(t *testing.T) {
 	e := newEnv(t)
 	alice := e.newUser(t, "alice")

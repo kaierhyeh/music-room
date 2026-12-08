@@ -16,7 +16,8 @@ SELECT display_name FROM users WHERE id = $1;
 UPDATE users
 SET profile_data       = $2,
     profile_visibility = $3,
-    music_preferences  = $4
+    music_preferences  = $4,
+    display_name       = $5
 WHERE id = $1
 RETURNING *;
 

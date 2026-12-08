@@ -234,7 +234,8 @@ const updateProfile = `-- name: UpdateProfile :one
 UPDATE users
 SET profile_data       = $2,
     profile_visibility = $3,
-    music_preferences  = $4
+    music_preferences  = $4,
+    display_name       = $5
 WHERE id = $1
 RETURNING id, email, password_hash, email_verified, display_name, profile_data, profile_visibility, music_preferences, failed_login_count, last_failed_login_at, locked_until, created_at, updated_at, subscription_tier, subscription_expires_at, token_epoch
 `
@@ -244,6 +245,7 @@ type UpdateProfileParams struct {
 	ProfileData       []byte    `json:"profile_data"`
 	ProfileVisibility []byte    `json:"profile_visibility"`
 	MusicPreferences  []byte    `json:"music_preferences"`
+	DisplayName       string    `json:"display_name"`
 }
 
 func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (User, error) {
@@ -252,6 +254,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (U
 		arg.ProfileData,
 		arg.ProfileVisibility,
 		arg.MusicPreferences,
+		arg.DisplayName,
 	)
 	var i User
 	err := row.Scan(
