@@ -104,11 +104,15 @@ export async function api<T = unknown>(
   method: 'get' | 'post' | 'put' | 'patch' | 'delete',
   path: string,
   data?: unknown,
+  { allowEmptyAccepted = false }: { allowEmptyAccepted?: boolean } = {},
 ): Promise<T> {
   const c = await getClient();
   const baseURL = String(c.defaults.baseURL);
   return withOfflineCache(baseURL, method, path, async () => {
     const res = await c[method]<T>(path, data);
+    if (allowEmptyAccepted && res.status === 202 && (res.data === '' || res.data == null)) {
+      return res.data;
+    }
     const type = String(res.headers['content-type'] ?? '');
     if (res.status !== 204 && !type.includes('application/json')) {
       throw new NotApiError(baseURL);

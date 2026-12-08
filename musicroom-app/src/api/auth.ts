@@ -13,7 +13,7 @@ export const authApi = {
     api<void>('post', '/auth/verify-email', { token }),
 
   forgotPassword: (email: string) =>
-    api<{ message: string }>('post', '/auth/forgot-password', { email }),
+    api<void>('post', '/auth/forgot-password', { email }, { allowEmptyAccepted: true }),
 
   resetPassword: (token: string, password: string) =>
     api<{ message: string }>('post', '/auth/reset-password', { token, password }),
