@@ -67,6 +67,20 @@ it('keeps ops queued while a sync is running', async () => {
   expect(offlineStore.get().ops).toEqual([expect.objectContaining({ kind: 'delete', trackId: 't9' })]);
 });
 
+it('also sends an op queued while another one is being sent', async () => {
+  let release!: () => void;
+  api.deleteTrack.mockImplementationOnce(() => new Promise((r) => { release = () => r({ message: 'ok' }); }));
+  api.deleteTrack.mockResolvedValue({ message: 'ok' });
+
+  await queueOp({ playlistId: 'p', kind: 'delete', trackId: 't1' });
+  await queueOp({ playlistId: 'p', kind: 'delete', trackId: 't2' });
+  release();
+  await syncNow();
+
+  expect(api.deleteTrack.mock.calls).toEqual([['p', 't1'], ['p', 't2']]);
+  expect(offlineStore.get().ops).toEqual([]);
+});
+
 it('clearOfflineData forgets the outbox', async () => {
   api.deleteTrack.mockRejectedValue(networkError);
   await queueOp({ playlistId: 'p', kind: 'delete', trackId: 't1' });

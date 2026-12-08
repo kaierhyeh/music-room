@@ -119,6 +119,17 @@ make test-integration  # Integration tests against a throwaway DB (stack must be
 make e2e               # Full end-to-end suite against the running stack
 ```
 
+```bash
+cd musicroom-app
+
+npm test               # App tests, no server or phone needed
+```
+
+The bonus features have their own scenarios:
+
+- **Beacon / proximity (VI.2)**: [`beacon.test.tsx`](musicroom-app/src/proximity/__tests__/beacon.test.tsx) (alerts as the phone moves) and [`beacon_test.go`](musicroom-backend/e2e/beacon_test.go) (which events the server reports in range).
+- **Offline mode (VI.4)**: [`scenario.test.tsx`](musicroom-app/src/offline/__tests__/scenario.test.tsx) (network lost, edits queued, sync and conflicts).
+
 Load benchmark scripts (`k6`) and measured capacity results live in [`musicroom-backend/docs/BENCHMARK.md`](musicroom-backend/docs/BENCHMARK.md).
 
 ---
