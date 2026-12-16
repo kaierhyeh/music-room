@@ -1,9 +1,9 @@
 package api
 
 import (
-	"log"
-	"net/http"
-	"time"
+	"log"		// 印日誌用（像 printf）
+	"net/http"	// 處理 HTTP 狀態碼（例如 http.StatusOK = 200）
+	"time"		// 處理時間（例如 30 * time.Second）
 
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -13,9 +13,10 @@ import (
 
 	echoswagger "github.com/swaggo/echo-swagger"
 
-	_ "github.com/kaierhyeh/music-room/musicroom-backend/docs"
+	// 因為 Go 規定：呼叫自己專案內部的其他資料夾，一律用 go.mod 第一行的名字當開頭，後面加上資料夾路徑。
+	_ "github.com/kaierhyeh/music-room/musicroom-backend/docs"	// Only init()
 	"github.com/kaierhyeh/music-room/musicroom-backend/internal/api/handlers"
-	mw "github.com/kaierhyeh/music-room/musicroom-backend/internal/api/middleware"
+	mw "github.com/kaierhyeh/music-room/musicroom-backend/internal/api/middleware"	// nickname
 	"github.com/kaierhyeh/music-room/musicroom-backend/internal/audit"
 	"github.com/kaierhyeh/music-room/musicroom-backend/internal/auth"
 	"github.com/kaierhyeh/music-room/musicroom-backend/internal/config"

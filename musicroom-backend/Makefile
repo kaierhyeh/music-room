@@ -4,7 +4,7 @@ include .env
 export
 endif
 
-.PHONY: deps tools sqlc migrate-up migrate-down run build test e2e swagger benchmark docker-up  docker-down seed seed-tracks seed-bulk seed-reset
+.PHONY: deps tools sqlc migrate-up migrate-down run build test test-integration e2e swagger benchmark docker-up docker-down up down clean fclean re seed seed-tracks seed-bulk seed-reset
 
 deps: ## Download Go dependencies
 	go mod download
@@ -79,3 +79,19 @@ docker-up: ## Start the stack (postgres, app, adminer)
 
 docker-down: ## Stop the stack
 	docker compose down
+
+up: docker-up ## Alias for docker-up
+
+down: docker-down ## Alias for docker-down
+
+clean: ## Stop containers and remove local build binary
+	docker compose down --remove-orphans
+	rm -rf bin
+
+fclean: ## Wipe containers, DB volume (pgdata), local Docker image, and build binary
+	docker compose down -v --remove-orphans --rmi local
+	rm -rf bin
+
+re: ## Full reset (fclean) and rebuild/start the stack
+	$(MAKE) fclean
+	$(MAKE) up
