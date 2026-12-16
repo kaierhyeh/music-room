@@ -18,6 +18,7 @@ type UserHandler struct {
 func NewUserHandler(svc *service.UserService) *UserHandler { return &UserHandler{svc: svc} }
 
 type updateProfileRequest struct {
+	DisplayName       *string         `json:"display_name"`
 	ProfileData       json.RawMessage `json:"profile_data"`
 	ProfileVisibility json.RawMessage `json:"profile_visibility"`
 	MusicPreferences  json.RawMessage `json:"music_preferences"`
@@ -53,7 +54,7 @@ func (h *UserHandler) UpdateMe(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid JSON body")
 	}
 	v, err := h.svc.UpdateProfile(c.Request().Context(), mw.UserID(c),
-		req.ProfileData, req.ProfileVisibility, req.MusicPreferences)
+		req.DisplayName, req.ProfileData, req.ProfileVisibility, req.MusicPreferences)
 	if err != nil {
 		return mapErr(err)
 	}

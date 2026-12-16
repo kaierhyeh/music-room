@@ -234,6 +234,9 @@ definitions:
         type: string
     type: object
   handlers.updateProfileRequest:
+    properties:
+      display_name:
+        type: string
     type: object
   handlers.voteRequest:
     properties:

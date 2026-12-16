@@ -2746,7 +2746,12 @@ const docTemplate = `{
             }
         },
         "handlers.updateProfileRequest": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                }
+            }
         },
         "handlers.voteRequest": {
             "type": "object",
