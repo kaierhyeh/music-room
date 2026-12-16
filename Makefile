@@ -1,14 +1,17 @@
 SHELL := /bin/bash
 
-.PHONY: help deps up docker-up down docker-down seed web test test-backend test-integration e2e test-app clean fclean re
+.PHONY: help deps up up-backend docker-up down docker-down seed web test test-backend test-integration e2e test-app clean fclean re
 .DEFAULT_GOAL := help
 
 M := $(MAKE) --no-print-directory -C musicroom-backend
 
 # ========================================================
 # Pure-Bash UI Helpers (runtime TTY + NO_COLOR aware, zero external deps)
+#   - print_banner "<title>"           : visually centered rounded box (wc -L)
 #   - draw_bar <cur> <total> "<label>" [extra]
 #     Staged coloring: 0-32% red -> 33-65% yellow -> 66-99% cyan -> 100% green
+#   - edit_env_file "<prompt>"         : uses `code --wait` if VS Code exists,
+#                                        else prompts "Is musicroom-backend/.env ready? [Y/n]"
 # ========================================================
 define UI_INIT
 if [ -t 1 ] && [ -z "$${NO_COLOR:-}" ]; then \
@@ -64,6 +67,42 @@ draw_bar() { \
 	elif [ "$$cur" -ge "$$total" ]; then \
 		printf "  %s  %-22s %3d%% %s\n" "$$icon" "$$label" "$$pct" "$$extra"; \
 	fi; \
+}; \
+run_quiet() { \
+	local log; log=$$(mktemp); \
+	if ! ( "$$@" ) >"$$log" 2>&1; then \
+		_restore_cur; \
+		printf "\n  $${RED}✖  Command failed:$${NC} %s\n$${DIM}--- error output ---$${NC}\n" "$$*"; \
+		cat "$$log"; \
+		printf "$${DIM}--------------------$${NC}\n"; \
+		rm -f "$$log"; \
+		return 1; \
+	fi; \
+	rm -f "$$log"; \
+}; \
+edit_env_file() { \
+	local reason="$$1" env_file="musicroom-backend/.env"; \
+	if command -v code >/dev/null 2>&1; then \
+		printf "  $${CYAN}→$${NC}  📝 %s\n" "$$reason"; \
+		printf "     $${DIM}Opening %s in VS Code — save and close the tab to continue...$${NC}\n" "$$env_file"; \
+		code --wait "$$env_file"; \
+	else \
+		printf "  $${YELLOW}→$${NC}  📝 %s\n" "$$reason"; \
+		printf "     $${DIM}Please edit %s in your editor, then confirm below.$${NC}\n" "$$env_file"; \
+		local ans=""; \
+		read -r -p "  Is musicroom-backend/.env ready? [Y/n] " ans; \
+		case "$$ans" in \
+			[nN]|[nN][oO]) \
+				printf "  $${YELLOW}→$${NC}  Paused. Re-run 'make up' once %s is configured.\n" "$$env_file"; \
+				return 1 ;; \
+		esac; \
+	fi; \
+}; \
+ngrok_configured() { \
+	local env_file="musicroom-backend/.env" tok dom; \
+	tok=$$(grep -E '^NGROK_AUTHTOKEN=' "$$env_file" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"' \r"); \
+	dom=$$(grep -E '^NGROK_DOMAIN=' "$$env_file" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"' \r"); \
+	[ -n "$$tok" ] && [ "$$tok" != "<AUTHTOKEN>" ] && [ -n "$$dom" ] && [ "$$dom" != "?.ngrok-free.dev" ]; \
 };
 endef
 
@@ -73,22 +112,98 @@ endef
 
 ##@ Stack & Development
 
-deps: ## Install backend (Go) and app (npm) dependencies
+up: ## One-command full stack (auto .env + Docker + seed + Phone or Web)
 	@$(UI_HELPERS) \
+	print_banner "🎵  MusicRoom — Launching Stack"; \
+	env_file="musicroom-backend/.env"; \
+	if [ ! -f "$$env_file" ]; then \
+		cp musicroom-backend/.env.example "$$env_file"; \
+		if [ -t 0 ] && [ -t 1 ]; then \
+			edit_env_file "Created $$env_file from .env.example." || exit 1; \
+		fi; \
+	fi; \
+	mode="web"; \
+	if [ -t 0 ] && [ -t 1 ]; then \
+		ans=""; \
+		printf "\n"; \
+		read -r -p "  📱 Start for physical phone via Expo Go (Android / iOS, requires ngrok)? [Y/n] " ans; \
+		case "$$ans" in \
+			[nN]|[nN][oO]) mode="web" ;; \
+			*) mode="phone" ;; \
+		esac; \
+	fi; \
+	if [ "$$mode" = "phone" ] && ! ngrok_configured; then \
+		if [ -t 0 ] && [ -t 1 ]; then \
+			edit_env_file "Phone mode needs NGROK_AUTHTOKEN & NGROK_DOMAIN in $$env_file." || exit 1; \
+		fi; \
+		if ! ngrok_configured; then \
+			printf "  $${RED}✖  NGROK_AUTHTOKEN and NGROK_DOMAIN are still unset in %s.$${NC}\n" "$$env_file"; \
+			printf "     $${DIM}Set them in %s (free at https://ngrok.com) or re-run 'make up' and choose 'n' for local Web.$${NC}\n" "$$env_file"; \
+			exit 1; \
+		fi; \
+	fi; \
+	printf "\n"; \
 	[ "$$is_tty" = "1" ] && trap '_restore_cur' EXIT INT TERM && printf "$$HIDE_CUR"; \
-	draw_bar 0 2 "Installing deps" "(downloading Go modules)"; \
-	$(M) deps >/dev/null; \
-	draw_bar 1 2 "Installing deps" "(installing npm packages)"; \
-	npm --prefix musicroom-app install --no-audit --no-fund >/dev/null; \
-	draw_bar 2 2 "Installing deps" "(Go + npm ready)"; \
+	draw_bar 0 4 "Bootstrapping stack" "(starting Docker backend containers)"; \
+	run_quiet bash -c 'cd musicroom-backend && docker compose up -d --build'; \
+	draw_bar 1 4 "Bootstrapping stack" "(waiting for API /health on :8080)"; \
+	ok=0; \
+	for _ in $$(seq 1 60); do \
+		if curl -sf http://localhost:8080/health >/dev/null 2>&1; then ok=1; break; fi; \
+		sleep 1; \
+	done; \
+	if [ "$$ok" -ne 1 ]; then \
+		_restore_cur; \
+		printf "\n  $${RED}✖  API did not become healthy within 60s.$${NC}\n"; \
+		(cd musicroom-backend && docker compose logs --tail=30 app) || true; \
+		exit 1; \
+	fi; \
+	draw_bar 2 4 "Bootstrapping stack" "(seeding demo dataset)"; \
+	run_quiet $(M) seed; \
+	draw_bar 3 4 "Bootstrapping stack" "(checking musicroom-app/node_modules)"; \
+	if [ ! -d musicroom-app/node_modules ]; then \
+		run_quiet npm --prefix musicroom-app install --no-audit --no-fund; \
+	fi; \
+	draw_bar 4 4 "Bootstrapping stack" "(backend, seed & deps ready)"; \
 	_restore_cur; \
-	[ "$$is_tty" = "1" ] && printf "\n" || true
+	[ "$$is_tty" = "1" ] && printf "\n" || true; \
+	trap - EXIT INT TERM; \
+	if [ "$$mode" = "phone" ]; then \
+		ngrok_log="/tmp/musicroom-ngrok.log"; \
+		printf "\n  $${CYAN}→$${NC}  🔌 Starting ngrok HTTPS tunnel in background ($${DIM}%s$${NC})...\n" "$$ngrok_log"; \
+		./musicroom-backend/scripts/start-ngrok.sh >"$$ngrok_log" 2>&1 & \
+		ngrok_pid=$$!; \
+		trap 'printf "\n  $${YELLOW}→$${NC}  🛑 Stopping ngrok tunnel...\n"; kill "$$ngrok_pid" 2>/dev/null || true; wait "$$ngrok_pid" 2>/dev/null || true' EXIT INT TERM; \
+		sleep 2; \
+		if ! kill -0 "$$ngrok_pid" 2>/dev/null; then \
+			printf "  $${RED}✖  ngrok exited unexpectedly:$${NC}\n"; \
+			cat "$$ngrok_log"; \
+			exit 1; \
+		fi; \
+		printf "  $${GREEN}✔$${NC}  $${BOLD}Phone stack ready:$${NC}\n"; \
+		printf "     $${CYAN}Swagger UI$${NC}   http://localhost:8080/swagger/index.html\n"; \
+		printf "     $${CYAN}MailHog$${NC}      http://localhost:8025\n"; \
+		printf "     $${CYAN}Adminer$${NC}      http://localhost:8090\n"; \
+		printf "     $${DIM}Demo login: alice@musicroom.local / Password123!$${NC}\n"; \
+		printf "     $${DIM}Press Ctrl+C to stop Expo & ngrok; run 'make down' to stop backend containers.$${NC}\n\n"; \
+		(cd musicroom-app && ./scripts/start-cf-tunnel.sh); \
+	else \
+		printf "\n  $${GREEN}✔$${NC}  $${BOLD}Local Web stack ready:$${NC}\n"; \
+		printf "     $${CYAN}Web Client$${NC}   http://localhost:8081\n"; \
+		printf "     $${CYAN}Backend API$${NC}  http://localhost:8080/health\n"; \
+		printf "     $${CYAN}Swagger UI$${NC}   http://localhost:8080/swagger/index.html\n"; \
+		printf "     $${CYAN}MailHog$${NC}      http://localhost:8025\n"; \
+		printf "     $${CYAN}Adminer$${NC}      http://localhost:8090\n"; \
+		printf "     $${DIM}Demo login: alice@musicroom.local / Password123!$${NC}\n"; \
+		printf "     $${DIM}Press Ctrl+C to stop Web; run 'make down' to stop backend containers.$${NC}\n\n"; \
+		npm --prefix musicroom-app run web; \
+	fi
 
-up: ## Start backend stack (PostgreSQL, API, MailHog, Adminer)
-	@$(UI_INIT) printf "  $${CYAN}→$${NC}  🚀 Starting MusicRoom backend stack (Postgres, API, MailHog, Adminer)...\n"
+up-backend: ## Start backend Docker stack only in foreground (for logs / make e2e)
+	@$(UI_INIT) printf "  $${CYAN}→$${NC}  🚀 Starting MusicRoom backend stack only (Postgres, API, MailHog, Adminer)...\n"
 	@$(M) up
 
-docker-up: up
+docker-up: up-backend
 
 down: ## Stop backend containers (preserves database data)
 	@$(UI_INIT) printf "  $${YELLOW}→$${NC}  🛑 Stopping backend containers (preserving pgdata)...\n"
@@ -97,12 +212,23 @@ down: ## Stop backend containers (preserves database data)
 
 docker-down: down
 
+deps: ## Install backend (Go) and app (npm) dependencies
+	@$(UI_HELPERS) \
+	[ "$$is_tty" = "1" ] && trap '_restore_cur' EXIT INT TERM && printf "$$HIDE_CUR"; \
+	draw_bar 0 2 "Installing deps" "(downloading Go modules)"; \
+	run_quiet $(M) deps; \
+	draw_bar 1 2 "Installing deps" "(installing npm packages)"; \
+	run_quiet npm --prefix musicroom-app install --no-audit --no-fund; \
+	draw_bar 2 2 "Installing deps" "(Go + npm ready)"; \
+	_restore_cur; \
+	[ "$$is_tty" = "1" ] && printf "\n" || true
+
 seed: ## Load demo dataset into running backend
 	@$(UI_INIT) printf "  $${CYAN}→$${NC}  🌱 Seeding demo dataset...\n"
 	@$(M) seed
 	@$(UI_INIT) printf "  $${GREEN}✔$${NC}  Demo dataset loaded\n"
 
-web: ## Start Expo Responsive Web client on http://localhost:8081
+web: ## Start Expo Responsive Web client only on http://localhost:8081
 	@$(UI_INIT) printf "  $${CYAN}→$${NC}  🌐 Starting Expo Responsive Web on http://localhost:8081...\n"
 	@npm --prefix musicroom-app run web
 
@@ -173,7 +299,7 @@ fclean: ## Full reset: containers, DB volume, image, node_modules, .tools/
 	_restore_cur; \
 	[ "$$is_tty" = "1" ] && printf "\n" || true
 
-re: ## Run fclean followed by up for a fresh rebuild
+re: ## Run fclean followed by up for a fresh full-stack rebuild
 	@$(MAKE) --no-print-directory fclean
 	@$(MAKE) --no-print-directory up
 
