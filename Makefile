@@ -1,3 +1,20 @@
+# ==============================================================================
+# CLI UI STYLE CONTRACT (Synced with ~/templates/Makefile)
+# ==============================================================================
+# 1. Header Banner  : Visually centered rounded box (`╭─╮╰─╯`) via `wc -L`.
+# 2. Per-Step Lines : Each step gets its own persistent status line:
+#                     `  <icon>  <label (-22s)>  <20-col thin bar ━/╸/─>  <pct>  <elapsed>`
+# 3. Icons & Colors : Running -> rotating Braille spinner (⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+#                     Success -> bright green ✔   |   Failure -> bright red ✖
+#                     Staged bar colors: 0-32% red -> 33-65% yellow -> 66-99% cyan -> 100% green
+# 4. Honesty & Deps : Pure Bash only (zero Python/tqdm deps, zero fake sleeps).
+#                     - Unknown-% commands -> `run_step_bar` (real-time asymptotic staged-color
+#                       bar capped at 95% via `95*t/(t+est)` until exit 0 snaps to 100% green).
+#                     - Countable loops    -> `draw_bar cur total` (exact % + staged colors).
+#                     - Quiet on success; dump full captured log on failure.
+# 5. TTY / CI Safe  : Runtime `[ -t 1 ] && [ -z "$NO_COLOR" ]` + cursor restore trap.
+# ==============================================================================
+
 SHELL := /bin/bash
 
 .PHONY: help deps up up-backend docker-up down docker-down seed web test test-backend test-integration e2e test-app clean fclean re
@@ -7,11 +24,6 @@ M := $(MAKE) --no-print-directory -C musicroom-backend
 
 # ========================================================
 # Pure-Bash UI Helpers (runtime TTY + NO_COLOR aware, zero external deps)
-#   - print_banner "<title>"           : visually centered rounded box (wc -L)
-#   - draw_bar <cur> <total> "<label>" [extra]
-#     Staged coloring: 0-32% red -> 33-65% yellow -> 66-99% cyan -> 100% green
-#   - edit_env_file "<prompt>"         : uses `code --wait` if VS Code exists,
-#                                        else prompts "Is musicroom-backend/.env ready? [Y/n]"
 # ========================================================
 define UI_INIT
 if [ -t 1 ] && [ -z "$${NO_COLOR:-}" ]; then \
@@ -37,21 +49,87 @@ endef
 
 define UI_HELPERS
 $(UI_INIT) \
+_now_ms() { date +%s%3N 2>/dev/null || echo $$(( $$(date +%s) * 1000 )); }; \
+_fmt_elapsed() { local ds=$$(( ($$2 - $$1) / 100 )); printf "%d.%ds" $$((ds / 10)) $$((ds % 10)); }; \
 _restore_cur() { [ "$$is_tty" = "1" ] && printf "$$SHOW_CUR"; }; \
+run_step_bar() { \
+	local label="$$1"; shift; \
+	local est_ms="$${EST_MS:-1500}"; \
+	local log start_ms end_ms elapsed_ms elapsed rc=0; \
+	log=$$(mktemp); \
+	start_ms=$$(_now_ms); \
+	local full="━━━━━━━━━━━━━━━━━━━━" blank="────────────────────"; \
+	if [ "$$is_tty" = "1" ]; then \
+		trap '_restore_cur; rm -f "$$log"' EXIT INT TERM; \
+		printf "$$HIDE_CUR"; \
+		( "$$@" ) >"$$log" 2>&1 & \
+		local pid=$$!; \
+		local frames=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏); \
+		local f=0; \
+		while kill -0 "$$pid" 2>/dev/null; do \
+			end_ms=$$(_now_ms); \
+			elapsed_ms=$$(( end_ms - start_ms )); \
+			[ "$$elapsed_ms" -lt 0 ] && elapsed_ms=0; \
+			elapsed=$$(_fmt_elapsed "$$start_ms" "$$end_ms"); \
+			local pct=$$(( 95 * elapsed_ms / (elapsed_ms + est_ms) )); \
+			local filled=$$(( pct * 20 / 100 )); \
+			local empty=$$(( 20 - filled )); \
+			local bar_done="$${full:0:filled}" bar_rest="$${blank:0:empty}"; \
+			if [ "$$empty" -gt 0 ] && [ "$$filled" -gt 0 ]; then \
+				bar_done="$${full:0:filled-1}╸"; \
+			fi; \
+			local color="$$RED"; \
+			if [ "$$pct" -ge 66 ]; then color="$$CYAN"; \
+			elif [ "$$pct" -ge 33 ]; then color="$$YELLOW"; fi; \
+			printf "$${RESET_LINE}  $${color}%s$${NC}  %-22s $${color}%s$${NC}$${DIM}%s$${NC} $${color}%3d%%$${NC} $${DIM}%6s$${NC}" \
+				"$${frames[f]}" "$$label" "$$bar_done" "$$bar_rest" "$$pct" "$$elapsed"; \
+			f=$$(( (f + 1) % 10 )); \
+			sleep 0.08; \
+		done; \
+		wait "$$pid" || rc=$$?; \
+		_restore_cur; \
+		trap - EXIT INT TERM; \
+	else \
+		( "$$@" ) >"$$log" 2>&1 || rc=$$?; \
+	fi; \
+	end_ms=$$(_now_ms); \
+	elapsed=$$(_fmt_elapsed "$$start_ms" "$$end_ms"); \
+	if [ "$$rc" -eq 0 ]; then \
+		if [ "$$is_tty" = "1" ]; then \
+			printf "$${RESET_LINE}  $${GREEN}✔$${NC}  %-22s $${GREEN}%s$${NC} $${GREEN}100%%$${NC} $${DIM}%6s$${NC}\n" \
+				"$$label" "$$full" "$$elapsed"; \
+		else \
+			printf "  ✔  %-22s 100%% %6s\n" "$$label" "$$elapsed"; \
+		fi; \
+		rm -f "$$log"; \
+	else \
+		if [ "$$is_tty" = "1" ]; then \
+			printf "$${RESET_LINE}  $${RED}✖$${NC}  %-22s $${RED}%s$${NC} $${RED}FAIL$${NC} $${DIM}%6s$${NC}\n" \
+				"$$label" "$$blank" "$$elapsed"; \
+		else \
+			printf "  ✖  %-22s FAIL %6s\n" "$$label" "$$elapsed"; \
+		fi; \
+		printf "$${DIM}--- error output ---$${NC}\n"; \
+		cat "$$log"; \
+		printf "$${DIM}--------------------$${NC}\n"; \
+		rm -f "$$log"; \
+		return "$$rc"; \
+	fi; \
+}; \
 draw_bar() { \
-	local cur=$$1 total=$$2 label="$$3" extra="$${4:-}"; \
+	local cur=$$1 total=$$2 label="$$3" start_ms="$${4:-}" extra="$${5:-}"; \
 	local width=20; \
 	[ "$$total" -le 0 ] && total=1; \
 	local pct=$$(( cur * 100 / total )); \
 	local filled=$$(( cur * width / total )); \
 	local empty=$$(( width - filled )); \
-	local full="━━━━━━━━━━━━━━━━━━━━"; \
-	local blank="────────────────────"; \
+	local full="━━━━━━━━━━━━━━━━━━━━" blank="────────────────────"; \
 	local bar_done="$${full:0:filled}" bar_rest="$${blank:0:empty}"; \
 	if [ "$$empty" -gt 0 ] && [ "$$filled" -gt 0 ]; then \
 		bar_done="$${full:0:filled-1}╸"; \
 	fi; \
-	local color icon="→"; \
+	local frames=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏); \
+	local color icon="$${frames[cur % 10]}"; \
 	if [ "$$pct" -ge 100 ]; then \
 		color="$$GREEN"; icon="✔"; \
 	elif [ "$$pct" -ge 66 ]; then \
@@ -61,24 +139,16 @@ draw_bar() { \
 	else \
 		color="$$RED"; \
 	fi; \
+	local elapsed=""; \
+	if [ -n "$$start_ms" ]; then \
+		elapsed=$$(_fmt_elapsed "$$start_ms" "$$(_now_ms)"); \
+	fi; \
 	if [ "$$is_tty" = "1" ]; then \
-		printf "$${RESET_LINE}  $${color}%s$${NC}  %-22s $${color}%s$${NC}$${DIM}%s$${NC} $${color}%3d%%$${NC} $${DIM}%s$${NC}" \
-			"$$icon" "$$label" "$$bar_done" "$$bar_rest" "$$pct" "$$extra"; \
+		printf "$${RESET_LINE}  $${color}%s$${NC}  %-22s $${color}%s$${NC}$${DIM}%s$${NC} $${color}%3d%%$${NC} $${DIM}%6s %s$${NC}" \
+			"$$icon" "$$label" "$$bar_done" "$$bar_rest" "$$pct" "$$elapsed" "$$extra"; \
 	elif [ "$$cur" -ge "$$total" ]; then \
-		printf "  %s  %-22s %3d%% %s\n" "$$icon" "$$label" "$$pct" "$$extra"; \
+		printf "  %s  %-22s %3d%% %6s %s\n" "$$icon" "$$label" "$$pct" "$$elapsed" "$$extra"; \
 	fi; \
-}; \
-run_quiet() { \
-	local log; log=$$(mktemp); \
-	if ! ( "$$@" ) >"$$log" 2>&1; then \
-		_restore_cur; \
-		printf "\n  $${RED}✖  Command failed:$${NC} %s\n$${DIM}--- error output ---$${NC}\n" "$$*"; \
-		cat "$$log"; \
-		printf "$${DIM}--------------------$${NC}\n"; \
-		rm -f "$$log"; \
-		return 1; \
-	fi; \
-	rm -f "$$log"; \
 }; \
 edit_env_file() { \
 	local reason="$$1" env_file="musicroom-backend/.env"; \
@@ -143,31 +213,14 @@ up: ## One-command full stack (auto .env + Docker + seed + Phone or Web)
 		fi; \
 	fi; \
 	printf "\n"; \
-	[ "$$is_tty" = "1" ] && trap '_restore_cur' EXIT INT TERM && printf "$$HIDE_CUR"; \
-	draw_bar 0 4 "Bootstrapping stack" "(starting Docker backend containers)"; \
-	run_quiet bash -c 'cd musicroom-backend && docker compose up -d --build'; \
-	draw_bar 1 4 "Bootstrapping stack" "(waiting for API /health on :8080)"; \
-	ok=0; \
-	for _ in $$(seq 1 60); do \
-		if curl -sf http://localhost:8080/health >/dev/null 2>&1; then ok=1; break; fi; \
-		sleep 1; \
-	done; \
-	if [ "$$ok" -ne 1 ]; then \
-		_restore_cur; \
-		printf "\n  $${RED}✖  API did not become healthy within 60s.$${NC}\n"; \
-		(cd musicroom-backend && docker compose logs --tail=30 app) || true; \
-		exit 1; \
+	EST_MS=6000 run_step_bar "Docker backend"   bash -c 'cd musicroom-backend && docker compose up -d --build'; \
+	run_step_bar "API health check" bash -c 'for _ in $$(seq 1 60); do curl -sf http://localhost:8080/health >/dev/null 2>&1 && exit 0; sleep 1; done; echo "API did not become healthy within 60s"; (cd musicroom-backend && docker compose logs --tail=30 app) || true; exit 1'; \
+	run_step_bar "Seed demo data"   $(M) seed; \
+	if [ -d musicroom-app/node_modules ]; then \
+		t0=$$(_now_ms); draw_bar 1 1 "App dependencies" "$$t0" "(cached)"; [ "$$is_tty" = "1" ] && printf "\n" || true; \
+	else \
+		EST_MS=8000 run_step_bar "App dependencies" npm --prefix musicroom-app install --no-audit --no-fund; \
 	fi; \
-	draw_bar 2 4 "Bootstrapping stack" "(seeding demo dataset)"; \
-	run_quiet $(M) seed; \
-	draw_bar 3 4 "Bootstrapping stack" "(checking musicroom-app/node_modules)"; \
-	if [ ! -d musicroom-app/node_modules ]; then \
-		run_quiet npm --prefix musicroom-app install --no-audit --no-fund; \
-	fi; \
-	draw_bar 4 4 "Bootstrapping stack" "(backend, seed & deps ready)"; \
-	_restore_cur; \
-	[ "$$is_tty" = "1" ] && printf "\n" || true; \
-	trap - EXIT INT TERM; \
 	if [ "$$mode" = "phone" ]; then \
 		ngrok_log="/tmp/musicroom-ngrok.log"; \
 		printf "\n  $${CYAN}→$${NC}  🔌 Starting ngrok HTTPS tunnel in background ($${DIM}%s$${NC})...\n" "$$ngrok_log"; \
@@ -206,27 +259,19 @@ up-backend: ## Start backend Docker stack only in foreground (for logs / make e2
 docker-up: up-backend
 
 down: ## Stop backend containers (preserves database data)
-	@$(UI_INIT) printf "  $${YELLOW}→$${NC}  🛑 Stopping backend containers (preserving pgdata)...\n"
-	@$(M) down
-	@$(UI_INIT) printf "  $${GREEN}✔$${NC}  Backend containers stopped\n"
+	@$(UI_HELPERS) \
+	run_step_bar "Stop containers" $(M) down
 
 docker-down: down
 
 deps: ## Install backend (Go) and app (npm) dependencies
 	@$(UI_HELPERS) \
-	[ "$$is_tty" = "1" ] && trap '_restore_cur' EXIT INT TERM && printf "$$HIDE_CUR"; \
-	draw_bar 0 2 "Installing deps" "(downloading Go modules)"; \
-	run_quiet $(M) deps; \
-	draw_bar 1 2 "Installing deps" "(installing npm packages)"; \
-	run_quiet npm --prefix musicroom-app install --no-audit --no-fund; \
-	draw_bar 2 2 "Installing deps" "(Go + npm ready)"; \
-	_restore_cur; \
-	[ "$$is_tty" = "1" ] && printf "\n" || true
+	run_step_bar "Go modules"       $(M) deps; \
+	run_step_bar "App npm packages" npm --prefix musicroom-app install --no-audit --no-fund
 
 seed: ## Load demo dataset into running backend
-	@$(UI_INIT) printf "  $${CYAN}→$${NC}  🌱 Seeding demo dataset...\n"
-	@$(M) seed
-	@$(UI_INIT) printf "  $${GREEN}✔$${NC}  Demo dataset loaded\n"
+	@$(UI_HELPERS) \
+	run_step_bar "Seed demo data" $(M) seed
 
 web: ## Start Expo Responsive Web client only on http://localhost:8081
 	@$(UI_INIT) printf "  $${CYAN}→$${NC}  🌐 Starting Expo Responsive Web on http://localhost:8081...\n"
@@ -273,31 +318,25 @@ e2e: ## Run backend E2E suite against the running stack
 
 clean: ## Stop containers + remove backend bin/ & app caches
 	@$(UI_HELPERS) \
+	run_step_bar "Stop containers" bash -c 'cd musicroom-backend && docker compose down --remove-orphans || true'; \
+	t0=$$(_now_ms); \
+	targets=(musicroom-backend/bin musicroom-app/.expo musicroom-app/dist musicroom-app/web-build); \
 	[ "$$is_tty" = "1" ] && trap '_restore_cur' EXIT INT TERM && printf "$$HIDE_CUR"; \
-	draw_bar 0 3 "Cleaning workspace" "(stopping Docker containers)"; \
-	(cd musicroom-backend && docker compose down --remove-orphans) >/dev/null 2>&1 || true; \
-	draw_bar 1 3 "Cleaning workspace" "(removing backend bin/)"; \
-	rm -rf musicroom-backend/bin; \
-	draw_bar 2 3 "Cleaning workspace" "(removing app caches)"; \
-	rm -rf musicroom-app/.expo musicroom-app/dist musicroom-app/web-build; \
-	draw_bar 3 3 "Cleaning workspace" "(clean complete)"; \
+	count=0; total=$${#targets[@]}; \
+	for p in "$${targets[@]}"; do \
+		rm -rf "$$p"; \
+		count=$$((count + 1)); \
+		draw_bar "$$count" "$$total" "Clean build & caches" "$$t0" "($$count/$$total)"; \
+	done; \
 	_restore_cur; \
 	[ "$$is_tty" = "1" ] && printf "\n" || true
 
 fclean: ## Full reset: containers, DB volume, image, node_modules, .tools/
 	@$(UI_HELPERS) \
-	[ "$$is_tty" = "1" ] && trap '_restore_cur' EXIT INT TERM && printf "$$HIDE_CUR"; \
-	draw_bar 0 4 "Full reset" "(wiping Docker stack & pgdata)"; \
-	(cd musicroom-backend && docker compose down -v --remove-orphans --rmi local) >/dev/null 2>&1 || true; \
-	draw_bar 1 4 "Full reset" "(removing backend bin/ & app caches)"; \
-	rm -rf musicroom-backend/bin musicroom-app/.expo musicroom-app/dist musicroom-app/web-build; \
-	draw_bar 2 4 "Full reset" "(removing musicroom-app/node_modules)"; \
-	rm -rf musicroom-app/node_modules; \
-	draw_bar 3 4 "Full reset" "(removing .tools/)"; \
-	rm -rf .tools; \
-	draw_bar 4 4 "Full reset" "(full reset complete, .env kept)"; \
-	_restore_cur; \
-	[ "$$is_tty" = "1" ] && printf "\n" || true
+	run_step_bar "Wipe Docker & pgdata" bash -c 'cd musicroom-backend && docker compose down -v --remove-orphans --rmi local || true'; \
+	run_step_bar "Remove build & caches" rm -rf musicroom-backend/bin musicroom-app/.expo musicroom-app/dist musicroom-app/web-build; \
+	run_step_bar "Remove node_modules"   rm -rf musicroom-app/node_modules; \
+	run_step_bar "Remove .tools/"        rm -rf .tools
 
 re: ## Run fclean followed by up for a fresh full-stack rebuild
 	@$(MAKE) --no-print-directory fclean
