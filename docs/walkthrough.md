@@ -30,7 +30,7 @@
 
 ```mermaid
 flowchart LR
-    subgraph Clients["Thin Clients / Remote Control (Expo SDK 57)"]
+    subgraph Clients["Thin Clients / Remote Control (Expo SDK 58)"]
         Mobile["Android / iOS App"]
         Web["Responsive Web (:8081)"]
     end
@@ -81,7 +81,7 @@ flowchart LR
 | **Data Access Layer** | **PostgreSQL 16 + `sqlc` + `pgx/v5`** | **Deliberate Rejection of ORMs**: `sqlc` compiles hand-written SQL in [`queries/*.sql`](../musicroom-backend/queries) into type-safe Go code at build time. Every query plan is transparent, N+1 queries are eliminated, and PG-native primitives (`citext`, `jsonb`, `pg_trgm`, partial indexes, `SELECT FOR UPDATE`, `ON CONFLICT`) are used directly. |
 | **API Style & Format** | **REST + JSON + Swagger (OpenAPI)** | REST delivers statelessness, clear HTTP semantics (`401`/`402`/`403`/`409`/`429`), and auto-generated Swagger docs (`/swagger/index.html`) for third-party integrations. JSON provides universal readability and native serialization across Go and TypeScript. |
 | **Real-Time Strategy** | **REST Mutations + One-Way WS Broadcast** | All state mutations flow through authenticated, rate-limited, audited REST endpoints; committed transactions trigger a server-to-client WebSocket push. This enforces DRY by avoiding duplicated auth, validation, and retry semantics over WebSockets. |
-| **Mobile / Web Client** | **React Native + Expo SDK 57 + TS** | Single codebase serving Android, iOS, and Responsive Web (unlocking Bonus VI.1), keeping the client strictly a "remote control" to the backend. |
+| **Mobile / Web Client** | **React Native + Expo SDK 58 + TS** | Single codebase serving Android, iOS, and Responsive Web (unlocking Bonus VI.1), keeping the client strictly a "remote control" to the backend. |
 | **Music Catalog** | **Deezer API (Backend-Proxied & Cached)** | Unauthenticated track search + 30-second audio previews. Because Deezer preview URLs carry expiring signatures, the backend exposes `GET /tracks/:id/preview` to refresh them on demand ([`track.go`](../musicroom-backend/internal/service/track.go#L47-L54)). |
 
 ---
@@ -281,6 +281,18 @@ Full report: [`musicroom-backend/docs/BENCHMARK.md`](../musicroom-backend/docs/B
 - **Zero-Cron Expiration**: Premium grants `now() + 30 days` and records an audit row in `subscription_history`. Effective tier is computed on read (`GetEffectiveTier` + `subscriptionFrom`), so expired accounts downgrade instantaneously without background job lag (verified by [`TestPremiumExpiresWithoutAJob`](../musicroom-backend/internal/api/integration_test.go#L835)).
 - **Feature Gate**: Free users can manage their own playlists, while inviting editable collaborators or editing another user's playlist requires `premium` (returning **`402 Payment Required`** otherwise).
 
+### 7.3 Simulated IoT Proximity Notifications — Subject VI.2
+- **Source**: [`ProximityContext.tsx`](../musicroom-app/src/proximity/ProximityContext.tsx), [`beacon.test.tsx`](../musicroom-app/src/proximity/__tests__/beacon.test.tsx), and [`e2e/beacon_test.go`](../musicroom-backend/e2e/beacon_test.go).
+- **Mechanism**: Simulates iBeacon range detection using GPS geolocation against `GET /events/nearby?lat&lng&radius` (returning public, ongoing geo-tagged events ordered closest-first with `distance_meters` and `in_vote_zone`). The client polls every 15 s, triggers an in-app banner + vibration (mobile) or browser Notification (web) within 1 km, and supports a simulated desk position in the Events tab for live demos.
+
+### 7.4 Client-Only Offline Mode — Subject VI.4
+- **Source**: [`docs/adr/0001-offline-mode-client-only.md`](./adr/0001-offline-mode-client-only.md), [`musicroom-app/src/offline/`](../musicroom-app/src/offline), and [`scenario.test.tsx`](../musicroom-app/src/offline/__tests__/scenario.test.tsx).
+- **Mechanism**: Every successful `GET` response is cached in `AsyncStorage` and served with a staleness banner while offline (detected via failed requests and a 10 s `/health` probe). Playlist track mutations (add/move/delete) queue into a persisted outbox and drain in FIFO order on reconnect (`while` loop in `sync.ts` so mid-sync edits are never stranded): idempotent "already applied" responses (`409` on add, `404` on delete) succeed, stale moves retry with a fresh version, and unrecoverable errors surface in a dismissible banner.
+
+### 7.5 Activation Links & Profile Display Name Updates
+- **Email Activation Link**: Registration emails a clickable `GET /auth/verify-email?token=...` link built from configured `PUBLIC_URL` / `NGROK_DOMAIN` (never trusting the request `Host` header), served with `Cache-Control: no-store` and `Referrer-Policy: no-referrer` ([`handlers/auth.go`](../musicroom-backend/internal/api/handlers/auth.go)).
+- **Profile Display Name**: `PATCH /users/me` supports updating `display_name` (trimmed, 1–50 Unicode runes) alongside profile fields and visibility rules ([`service/user.go`](../musicroom-backend/internal/service/user.go)).
+
 ---
 
 ## 8. Red-Team Oral Defense Drill (Phase 6 High-Frequency Examiner Questions)
@@ -355,7 +367,7 @@ Full report: [`musicroom-backend/docs/BENCHMARK.md`](../musicroom-backend/docs/B
 
 ```mermaid
 flowchart LR
-    subgraph Clients["薄客戶端 Remote Control (Expo SDK 57)"]
+    subgraph Clients["薄客戶端 Remote Control (Expo SDK 58)"]
         Mobile["Android / iOS App"]
         Web["Responsive Web (:8081)"]
     end
@@ -406,7 +418,7 @@ flowchart LR
 | **資料存取層** | **PostgreSQL 16 + `sqlc` + `pgx/v5`** | **刻意拒絕 ORM**：使用 `sqlc` 讀取 [`queries/*.sql`](../musicroom-backend/queries) 於編譯期生成強型別 Go 程式碼。SQL 執行計畫 100% 可見可控、杜絕 N+1 查詢，同時善用 PG 原生特性（`citext`, `jsonb`, `pg_trgm`, Partial Indexes, `SELECT FOR UPDATE`, `ON CONFLICT`）。 |
 | **API 風格與格式** | **REST + JSON + Swagger (OpenAPI)** | REST 具無狀態、快取友善、HTTP 狀態碼語意清晰（`401`/`402`/`403`/`409`/`429`）之優勢，並以 `swag` 自動生成 `/swagger/index.html` 供第三方開發者串接。JSON 人類可讀、跨 Go/TypeScript 原生支援且與瀏覽器除錯工具零摩擦。 |
 | **即時同步策略** | **REST 寫入 + WebSocket 單向廣播** | 所有狀態變更（投票、移動歌曲）走具權限驗證、審計日誌與狀態碼回饋的 REST API；成功提交交易後由伺服器透過 WebSocket 房間推播事件。避免在 WS 層重複實作認證、重試與錯誤語意（嚴守 DRY 原則）。 |
-| **行動端框架** | **React Native + Expo SDK 57 + TS** | 一套程式碼同時覆蓋 Android、iOS 與響應式 Web（直通 Bonus VI.1）；透過 Expo Go + Tunnel 讓評審無需編譯原生專案即可實機掃碼驗證。 |
+| **行動端框架** | **React Native + Expo SDK 58 + TS** | 一套程式碼同時覆蓋 Android、iOS 與響應式 Web（直通 Bonus VI.1）；透過 Expo Go + Tunnel 讓評審無需編譯原生專案即可實機掃碼驗證。 |
 | **音樂來源** | **Deezer API（經後端代理與快取）** | 免費免 OAuth 即可查詢曲庫並取得 30 秒試聽流。由於 Deezer 的 `preview_url` 具時效性簽名，後端提供 `GET /tracks/:id/preview` 即時刷新連結（[`track.go`](../musicroom-backend/internal/service/track.go#L47-L54)）。 |
 
 ---
@@ -612,6 +624,18 @@ sequenceDiagram
 ### 7.2 Free vs. Paid Subscription — Subject VI.3
 - **無排程即時到期（Zero-Cron Expiry）**：升級 `premium` 設定 `now() + 30 days` 並寫入 `subscription_history`；每次讀取由 `GetEffectiveTier` 與 `subscriptionFrom` 即時判斷是否過期（[`TestPremiumExpiresWithoutAJob`](../musicroom-backend/internal/api/integration_test.go#L835)）。
 - **業務門控**：免費用戶可編輯自己的播放清單，但邀請可編輯協作者或協同編輯他人清單會回傳 **`402 Payment Required`**。
+
+### 7.3 模擬 IoT 鄰近推播 — Subject VI.2
+- **來源**：[`ProximityContext.tsx`](../musicroom-app/src/proximity/ProximityContext.tsx)、[`beacon.test.tsx`](../musicroom-app/src/proximity/__tests__/beacon.test.tsx) 與 [`e2e/beacon_test.go`](../musicroom-backend/e2e/beacon_test.go)。
+- **機制**：以 GPS 地理定位模擬 iBeacon 範圍偵測，前端每 15 秒輪詢 `GET /events/nearby?lat&lng&radius`（僅回傳公開且進行中的地理活動，依距離由近到遠排序並附帶 `in_vote_zone`），進入 1 公里內即發出 App 橫幅＋震動或 Web 系統通知，並內建模擬座標面板方便現場 Demo。
+
+### 7.4 純前端離線模式 — Subject VI.4
+- **來源**：[`docs/adr/0001-offline-mode-client-only.md`](./adr/0001-offline-mode-client-only.md)、[`musicroom-app/src/offline/`](../musicroom-app/src/offline) 與 [`scenario.test.tsx`](../musicroom-app/src/offline/__tests__/scenario.test.tsx)。
+- **機制**：所有成功的 `GET` 回應自動快取於 `AsyncStorage`，斷網時顯示資料時間橫幅並繼續提供唯讀體驗；離線期間對歌單曲目的新增／移動／刪除會寫入持久化 Outbox，待 `/health` 探測恢復連線後由 `sync.ts` 的 `while` 迴圈依序重播（確保同步途中新排入的操作也不會漏送）。
+
+### 7.5 點擊式信箱啟用連結與個人名稱修改
+- **信箱啟用連結**：註冊信直接寄出可點擊的 `GET /auth/verify-email?token=...` 連結（網域取自 `PUBLIC_URL` / `NGROK_DOMAIN` 設定，絕不信任請求 `Host` 標頭），回應附帶 `Cache-Control: no-store` 與 `Referrer-Policy: no-referrer`。
+- **修改顯示名稱**：`PATCH /users/me` 支援更新 `display_name`（自動去空白並驗證 1–50 字元）以及既有的個人資料與隱私設定。
 
 ---
 

@@ -37,7 +37,7 @@
 | **Ch. VI.3** Bonus: Free vs. Paid | Free/Premium tiers, subscription history, `402` collaboration gate, zero-cron expiry | ✅ Done | 100% | [`e2e/bonus_test.go`](../musicroom-backend/e2e/bonus_test.go#L10-L34) |
 | **Ch. VI.2** IoT (simulated) | Proximity notification via GPS geolocation of public events (`GET /events/nearby`, in-app banner + web notification, simulated position for demos) | ✅ Done (simulation) | 100% | [`ProximityContext.tsx`](../musicroom-app/src/proximity/ProximityContext.tsx) |
 | **Ch. VI.4** Offline Mode | Client-only: cached reads, playlist-track outbox replayed on reconnect (server wins, intent replayed), offline banner with data age | ✅ Done | 100% | [ADR 0001](adr/0001-offline-mode-client-only.md) |
-| **Ch. VII** Submission & Hygiene | Clean repo, local `.env` setup, full live test run | ⚠️ Pending Final Run | 85% | See Section 5 Backlog |
+| **Ch. VII** Submission & Hygiene | Clean repo, local `.env` setup, full live test run | ✅ Done | 100% | See Section 5 & 6 |
 
 ---
 
@@ -118,8 +118,8 @@
 ### B. Code Review & Repository Hygiene Items
 - [x] **[Config Fix]** [`musicroom-backend/docker-compose.yml`](../musicroom-backend/docker-compose.yml#L38): Changed hardcoded `JWT_SECRET: dev-secret-change-me` to `${JWT_SECRET:-dev-secret-change-me}` so `.env` overrides take effect inside Docker.
 - [x] **[Docs Sync]** Root [`README.md`](../README.md): Replaced stale hardcoded ngrok URL, documented all required `.env` variables (including `JWT_SECRET` and `GOOGLE_REDIRECT_URL`), Google Cloud Console setup, `make seed`, Web launch, and links to `docs/`.
-- [ ] **[Docs Minor Fix]** [`musicroom-backend/README.md`](../musicroom-backend/README.md#L9) lists Adminer on `:8081` (actual port in `docker-compose.yml` is `:8090`; `:8081` is reserved for Expo Metro).
-- [ ] **[Repo Hygiene / Ch. VII]** Remove duplicate script [`musicroom-backend/t.sh`](../musicroom-backend/t.sh) (byte-identical to [`clean-go.sh`](../musicroom-backend/clean-go.sh)) and `docs/walkthrough_ref.md` before final Git submission.
+- [x] **[Docs Minor Fix]** [`musicroom-backend/README.md`](../musicroom-backend/README.md): Restored backend-specific README and corrected Adminer port to `:8090` (`:8081` is reserved for Expo Metro).
+- [x] **[Repo Hygiene / Ch. VII]** Removed duplicate script `musicroom-backend/t.sh`, stray `musicroom-backend/package-lock.json`, and draft `docs/walkthrough_ref.md`.
 - [ ] **[Frontend Minor Cleanup]** [`musicroom-app/src/ws/useWebSocket.ts`](../musicroom-app/src/ws/useWebSocket.ts#L33-L35): `.replace(/^http/, 'ws').replace(/^https/, 'wss')` has a dead second `.replace` (the first already converts `https` → `wss`); simplify to `.replace(/^http/, 'ws')` with a brief comment.
 
 ### C. Oral Defense Preparation (Phase 6)
@@ -133,6 +133,7 @@
 | :--- | :--- | :--- |
 | 2026-11-11 | Phase 1 Audit | Compared `docs/en.subject.pdf` (v6) vs. legacy `docs/Subject.md`; identified missing Ch. II (AI Instructions), Ch. VI Bonus PERFECT banner, and Ch. VII; audited full backend/frontend/E2E codebase. |
 | 2026-11-21 | Phase 3 Artifacts | Removed redundant `docs/Subject.md`; created bilingual (English-first) `docs/TODO.md` and `docs/walkthrough.md`; fixed `JWT_SECRET` env expansion in `docker-compose.yml`; updated root `README.md` with complete startup prerequisites. |
+| 2026-12-16 | Portfolio & Team Sync | Integrated final team fixes (emailed activation links, `PATCH /users/me` `display_name`, offline mid-sync drain loop, VI.2/VI.4 scenario & E2E tests); cleaned `t.sh`/`walkthrough_ref.md`/backend `README.md`; refreshed bilingual root `README.md`, `docs/walkthrough.md`, and `docs/TODO.md`. |
 
 ---
 
@@ -181,7 +182,7 @@
 | **Ch. VI.3** Bonus: Free vs Paid | Free/Premium 切換、訂閱歷史、`402` 協同編輯權限門控、自動過期 | ✅ 完成 | 100% | [`e2e/bonus_test.go`](../musicroom-backend/e2e/bonus_test.go#L10-L34) |
 | **Ch. VI.2** IoT（模擬） | 以公開活動地理位置模擬 iBeacon 鄰近通知（`GET /events/nearby`） | ✅ 完成（模擬） | 100% | [`ProximityContext.tsx`](../musicroom-app/src/proximity/ProximityContext.tsx) |
 | **Ch. VI.4** Offline Mode | 純前端：快取讀取、播放清單曲目離線佇列，恢復連線後依序同步（以伺服器為準） | ✅ 完成 | 100% | [ADR 0001](adr/0001-offline-mode-client-only.md) |
-| **Ch. VII** Submission & Hygiene | Git 倉儲整潔、無殘留檔案、全套本地實跑驗證 | ⚠️ 待收尾 | 85% | 見下方第 5 節待辦清單 |
+| **Ch. VII** Submission & Hygiene | Git 倉儲整潔、無殘留檔案、全套本地實跑驗證 | ✅ 完成 | 100% | 見下方第 5、6 節 |
 
 ---
 
@@ -244,7 +245,7 @@
 
 - [x] **VI.1 Multi-platform support (Responsive Web)**：支援 `npm run web`（Metro `:8081`），具備 `.web.ts` 專屬儲存與 URL 推導模組、[`useResponsive.ts`](../musicroom-app/src/theme/useResponsive.ts) 900px 斷點與桌面寬版佈局、CORS + WS `CheckOrigin` 白名單。
 - [x] **VI.3 Free subscription vs. Paid subscription**：新帳號預設 `free`，可於 Profile 切換 `free` ↔ `premium`（30 天效期，讀取時自動降級過期帳號），異動全數記錄於 `subscription_history`；非擁有者協同編輯播放清單或邀請可編輯協作者需 `premium`（否則回傳 `402 Payment Required`）。
-- [ ] **VI.2 Reflection on the IoT (iBeacon)**：未實作（選配）。
+- [x] **VI.2 Reflection on the IoT (iBeacon，模擬)**：以 GPS 地理位置輪詢 `GET /events/nearby` 模擬 iBeacon 鄰近推播，詳見 [`ProximityContext.tsx`](../musicroom-app/src/proximity/ProximityContext.tsx)、[`beacon.test.tsx`](../musicroom-app/src/proximity/__tests__/beacon.test.tsx) 與 [`e2e/beacon_test.go`](../musicroom-backend/e2e/beacon_test.go)。
 - [x] **VI.4 Offline Mode**：純前端實作，後端無變更，詳見 [ADR 0001](adr/0001-offline-mode-client-only.md)。
 
 ---
@@ -262,8 +263,8 @@
 ### B. 代碼審查與工程衛生項目
 - [x] **[設定修復]** [`musicroom-backend/docker-compose.yml`](../musicroom-backend/docker-compose.yml#L38)：已將寫死的 `JWT_SECRET: dev-secret-change-me` 改為 `${JWT_SECRET:-dev-secret-change-me}`，使 `.env` 的 `JWT_SECRET` 能在 Docker 模式生效。
 - [x] **[文件同步]** 根目錄 [`README.md`](../README.md)：已移除舊的硬編碼 ngrok 網域，補齊 `.env` 必設清單（含 `JWT_SECRET`、`GOOGLE_REDIRECT_URL`）、Google Cloud Console 設定、`make seed`、Web 啟動與 `docs/` 索引。
-- [ ] **[文件小修正]** [`musicroom-backend/README.md`](../musicroom-backend/README.md#L9) 誤植 Adminer Port 為 `:8081`（實際為 `:8090`），建議統一修正。
-- [ ] **[倉儲整潔 / Ch. VII]** 繳交前建議移除重複腳本 [`musicroom-backend/t.sh`](../musicroom-backend/t.sh)（與 [`clean-go.sh`](../musicroom-backend/clean-go.sh) 完全重複）以及參考檔 `docs/walkthrough_ref.md`。
+- [x] **[文件小修正]** [`musicroom-backend/README.md`](../musicroom-backend/README.md)：已還原後端專屬 README 並將 Adminer Port 統一修正為 `:8090`。
+- [x] **[倉儲整潔 / Ch. VII]** 已移除重複腳本 `musicroom-backend/t.sh`、殘留的 `musicroom-backend/package-lock.json` 以及草稿 `docs/walkthrough_ref.md`。
 - [ ] **[前端小冗餘]** [`musicroom-app/src/ws/useWebSocket.ts`](../musicroom-app/src/ws/useWebSocket.ts#L33-L35)：`.replace(/^http/, 'ws').replace(/^https/, 'wss')` 第二個 `.replace` 永遠不會命中，建議簡化為 `.replace(/^http/, 'ws')` 並加註解。
 
 ### C. 答辯賦能（Phase 6）
@@ -277,3 +278,4 @@
 | :--- | :--- | :--- |
 | 2026-11-11 | Phase 1 Audit | 完成 `en.subject.pdf` 與舊 `Subject.md` 逐頁比對，識別缺失章節與警語；完成前後端與 E2E 測試全貌盤點。 |
 | 2026-11-21 | Phase 3 Artifacts | 刪除冗餘 `docs/Subject.md`；建立英中雙語（英文優先）版 `docs/TODO.md` 與 `docs/walkthrough.md`；修復 `docker-compose.yml` 的 `JWT_SECRET` 環境變數注入；補完根目錄 `README.md` 啟動教學。 |
+| 2026-12-16 | Portfolio & Team Sync | 整合最新團隊修復（信箱點擊驗證連結、`PATCH /users/me` 支援修改 `display_name`、離線同步佇列迴圈修復、VI.2/VI.4 完整測試套件）；清理 `t.sh`/`walkthrough_ref.md`/後端 `README.md`；刷新雙語根目錄 `README.md`、`docs/walkthrough.md` 與 `docs/TODO.md`。 |
