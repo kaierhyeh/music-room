@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/netip"
+	"net/url"
 	"strings"
 	"time"
 
@@ -53,17 +54,19 @@ type AuthService struct {
 	q          *repository.Queries
 	jwt        *auth.JWTManager
 	mailer     mail.Mailer
+	publicURL  string
 	google     auth.GoogleVerifier
 	accessTTL  time.Duration
 	refreshTTL time.Duration
 }
 
-func NewAuthService(pool *pgxpool.Pool, jwtMgr *auth.JWTManager, mailer mail.Mailer, google auth.GoogleVerifier, accessTTL, refreshTTL time.Duration) *AuthService {
+func NewAuthService(pool *pgxpool.Pool, jwtMgr *auth.JWTManager, mailer mail.Mailer, google auth.GoogleVerifier, publicURL string, accessTTL, refreshTTL time.Duration) *AuthService {
 	return &AuthService{
 		pool:       pool,
 		q:          repository.New(pool),
 		jwt:        jwtMgr,
 		mailer:     mailer,
+		publicURL:  publicURL,
 		google:     google,
 		accessTTL:  accessTTL,
 		refreshTTL: refreshTTL,
@@ -108,7 +111,8 @@ func (s *AuthService) sendEmailVerification(ctx context.Context, user repository
 	}); err != nil {
 		return err
 	}
-	body := fmt.Sprintf("Welcome to MusicRoom!\n\nVerify your address with this token:\n%s\n\nExpires in 24h.", token)
+	link := s.publicURL + "/auth/verify-email?token=" + url.QueryEscape(token)
+	body := fmt.Sprintf("Welcome to MusicRoom!\n\nActivate your account by opening this link:\n%s\n\nExpires in 24h.", link)
 	return s.mailer.Send(user.Email, "MusicRoom — verify your email address", body)
 }
 

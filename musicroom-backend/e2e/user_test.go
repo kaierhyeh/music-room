@@ -21,10 +21,10 @@ func TestUser_MailPasswordSignupDemandsMailValidation(t *testing.T) {
 		"email": c.email, "password": password, "display_name": "dup",
 	})
 
-	c.must(http.StatusBadRequest, "POST", "/auth/verify-email", map[string]any{"token": "not-the-token"})
-	token := mailToken(t, c.email, "verify")
-	c.must(http.StatusNoContent, "POST", "/auth/verify-email", map[string]any{"token": token})
-	c.must(http.StatusBadRequest, "POST", "/auth/verify-email", map[string]any{"token": token})
+	c.must(http.StatusBadRequest, "GET", "/auth/verify-email?token=not-the-token", nil)
+	link := activationPath(t, c.email)
+	c.must(http.StatusOK, "GET", link, nil)
+	c.must(http.StatusBadRequest, "GET", link, nil)
 
 	c.login(password)
 	me := c.must(http.StatusOK, "GET", "/users/me", nil).obj(t)

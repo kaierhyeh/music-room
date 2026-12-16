@@ -9,9 +9,6 @@ export const authApi = {
   login: (email: string, password: string) =>
     api<Tokens>('post', '/auth/login', { email, password }),
 
-  verifyEmail: (token: string) =>
-    api<void>('post', '/auth/verify-email', { token }),
-
   forgotPassword: (email: string) =>
     api<void>('post', '/auth/forgot-password', { email }, { allowEmptyAccepted: true }),
 

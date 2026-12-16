@@ -27,6 +27,19 @@ const pageHead = `<!doctype html><meta charset="utf-8">
 </style>
 `
 
+const activatedPage = pageHead + `<title>MusicRoom — Account activated</title>
+<main>
+ <h1>Account activated</h1>
+ <p>Your email address is verified. You can now sign in from the MusicRoom app.</p>
+</main>`
+
+const activationFailedPage = pageHead + `<title>MusicRoom — Activation link not valid</title>
+<main>
+ <h1>Link not valid</h1>
+ <p>This activation link is invalid, expired or already used. If you have
+ already activated your account, just sign in from the MusicRoom app.</p>
+</main>`
+
 const homePage = pageHead + `<title>MusicRoom</title>
 <main>
  <h1>MusicRoom</h1>

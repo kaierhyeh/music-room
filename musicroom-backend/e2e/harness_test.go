@@ -199,8 +199,7 @@ func register(t *testing.T, name string) *client {
 func newUser(t *testing.T, name string) *client {
 	t.Helper()
 	c := register(t, name)
-	token := mailToken(t, c.email, "verify")
-	c.must(http.StatusNoContent, "POST", "/auth/verify-email", map[string]any{"token": token})
+	c.must(http.StatusOK, "GET", activationPath(t, c.email), nil)
 	c.login(password)
 	me := c.must(http.StatusOK, "GET", "/users/me", nil).obj(t)
 	c.id, _ = me["id"].(string)
@@ -239,6 +238,20 @@ var tokenRe = regexp.MustCompile(`token:\s*\r?\n\s*([A-Za-z0-9_-]{43})`)
 
 func mailToken(t *testing.T, to, subject string) string {
 	t.Helper()
+	return mailMatch(t, to, subject, tokenRe)
+}
+
+var activationRe = regexp.MustCompile(`https?://[^\s/]+(/auth/verify-email\?token=[A-Za-z0-9_-]{43})`)
+
+// activationPath returns the emailed link without its host, which is the
+// server's public address and need not be the one the suite talks to.
+func activationPath(t *testing.T, to string) string {
+	t.Helper()
+	return mailMatch(t, to, "verify", activationRe)
+}
+
+func mailMatch(t *testing.T, to, subject string, re *regexp.Regexp) string {
+	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		res, err := http.Get(mailhogURL + "/api/v2/search?kind=to&query=" + url.QueryEscape(to))
@@ -263,10 +276,10 @@ func mailToken(t *testing.T, to, subject string) string {
 			if !strings.Contains(strings.ToLower(subj), subject) {
 				continue
 			}
-			if m := tokenRe.FindStringSubmatch(it.Content.Body); m != nil {
+			if m := re.FindStringSubmatch(it.Content.Body); m != nil {
 				return m[1]
 			}
-			t.Fatalf("mail %q to %s carries no token:\n%s", subj, to, it.Content.Body)
+			t.Fatalf("mail %q to %s carries nothing matching %s:\n%s", subj, to, re, it.Content.Body)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
