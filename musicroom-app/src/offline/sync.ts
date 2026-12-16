@@ -59,9 +59,17 @@ export function syncNow(): Promise<void> {
   return syncing;
 }
 
+// An op queued during a replay is not part of it: go again until the outbox is
+// empty, or the server stops taking ops (they then wait for the next sync).
 async function runSync() {
+  while (offlineStore.get().ops.length) {
+    if (!(await replayOutbox())) return;
+  }
+}
+
+// One pass over the ops queued right now. False if it had to pause.
+async function replayOutbox(): Promise<boolean> {
   const sent = offlineStore.get().ops;
-  if (!sent.length) return;
   const { remaining, rejected } = await replay(sent, sendOp, (e) => apiError(e, 'REJECTED BY THE SERVER'));
 
   // Ops queued or cancelled while the replay was running must survive it.
@@ -78,6 +86,7 @@ async function runSync() {
     offlineStore.set({ rejected: [...offlineStore.get().rejected, ...rejected] });
   }
   if (remaining.length < sent.length) offlineStore.refresh();
+  return !remaining.length;
 }
 
 export function dismissRejected() {
