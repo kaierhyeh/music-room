@@ -106,14 +106,17 @@ npm run web        # 啟動 Metro Web 於 http://localhost:8081（已列入 CORS
 
 ## 關閉與重置（Cleanup & Reset）
 
-先於 ngrok 與 Expo/Cloudflare 終端機按 `Ctrl+C`，接著在 `musicroom-backend/` 執行：
+先於 ngrok 與 Expo/Cloudflare 終端機按 `Ctrl+C`，接著可直接於**專案根目錄**執行統一指令（會同步調度後端 `musicroom-backend/Makefile` 與前端 `musicroom-app/`）：
 
 ```bash
-make down    # 停止容器（保留資料庫資料；等同 make docker-down）
-make clean   # 停止容器、清除孤兒容器與本機 bin/
-make fclean  # 完整重置：清除容器、資料庫 Volume（pgdata）、本機映像檔與 bin/（保留 .env）
+make help    # 列出所有根目錄快捷指令（up / down / seed / web / test / clean / fclean / re）
+make down    # 停止後端容器（保留資料庫資料；等同 make docker-down）
+make clean   # 停止容器、清除後端 bin/ 與前端快取（.expo/、dist/、web-build/）
+make fclean  # 完整重置：清除容器、資料庫 Volume（pgdata）、本機映像檔、前端 node_modules/ 與 .tools/（保留 .env）
 make re      # 依序執行 fclean 與 up 重新建置啟動
 ```
+
+> 若只想單獨清理後端而不刪前端 `node_modules/`，可改在 `musicroom-backend/` 執行 `make clean` 或 `make fclean`。
 
 ---
 
@@ -131,16 +134,19 @@ make re      # 依序執行 fclean 與 up 重新建置啟動
 
 ## 測試與壓力基準
 
+可直接從專案根目錄執行：
+
 ```bash
-cd musicroom-backend
-make test              # Go 單元測試
+make test              # 一次執行後端 Go 單元測試 + 前端 Jest 測試
 make test-integration  # 資料庫整合測試（需先啟動容器）
 make e2e               # 端對端全套測試（含 Bonus VI.2 鄰近推播）
 ```
 
+或分開執行：
+
 ```bash
-cd musicroom-app
-npm test               # 前端單元與情境測試（無需伺服器或手機）
+cd musicroom-backend && make test
+cd musicroom-app && npm test               # 前端單元與情境測試（無需伺服器或手機）
 ```
 
 加分功能專屬情境測試：
@@ -279,14 +285,17 @@ npm run web        # opens Metro Web on http://localhost:8081 (allowed in CORS_O
 
 ## Cleanup & Reset
 
-Stop the ngrok and Expo/Cloudflare tunnels with `Ctrl+C`, then from `musicroom-backend/`:
+Stop the ngrok and Expo/Cloudflare tunnels with `Ctrl+C`, then run from the **repository root** (delegates cleanly to `musicroom-backend/Makefile` and `musicroom-app/`):
 
 ```bash
-make down    # Stop containers (keeps database data; alias for `make docker-down`)
-make clean   # Stop containers, remove orphans, and delete local `bin/`
-make fclean  # Full reset: wipe containers, DB volume (`pgdata`), local image, and `bin/` (preserves `.env`)
+make help    # List all root commands (up / down / seed / web / test / clean / fclean / re)
+make down    # Stop backend containers (keeps database data; alias for `make docker-down`)
+make clean   # Stop containers and remove backend `bin/` + app caches (`.expo/`, `dist/`, `web-build/`)
+make fclean  # Full reset: wipe containers, DB volume (`pgdata`), local image, app `node_modules/`, and `.tools/` (preserves `.env`)
 make re      # Run `fclean` followed by `up` for a fresh rebuild from scratch
 ```
+
+> To reset only the backend without deleting `musicroom-app/node_modules/`, run `make clean` or `make fclean` inside `musicroom-backend/`.
 
 ---
 
@@ -304,16 +313,19 @@ make re      # Run `fclean` followed by `up` for a fresh rebuild from scratch
 
 ## Testing & Load Benchmarks
 
+Run from the repository root:
+
 ```bash
-cd musicroom-backend
-make test              # Unit tests
+make test              # Run backend Go unit tests + app Jest tests
 make test-integration  # Integration tests against a throwaway DB (stack must be up)
 make e2e               # Full end-to-end suite against the running stack
 ```
 
+Or run each workspace individually:
+
 ```bash
-cd musicroom-app
-npm test               # App unit & scenario tests, no server or phone needed
+cd musicroom-backend && make test
+cd musicroom-app && npm test               # App unit & scenario tests, no server or phone needed
 ```
 
 Dedicated bonus scenario suites:
